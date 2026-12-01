@@ -19,7 +19,20 @@ class AuthController extends Controller
 
     private const MENSAJE_BORRADA = 'Tu contraseña fue borrada. Pide a Control Escolar que te genere una nueva. Mientras tanto no podrás entrar.';
 
-    /** Inicia sesión con correo y contraseña. Máximo 5 intentos fallidos por minuto (por correo y equipo). */
+    /** Intentos fallidos permitidos antes de bloquear el inicio de sesión, y cuánto dura el bloqueo. */
+    private const MAX_INTENTOS = 5;
+
+    private const BLOQUEO_SEGUNDOS = 60;
+
+    /** Tope extra para el correo compartido del rol Orientador (cada orientador tiene su propio límite de 5). */
+    private const MAX_INTENTOS_ROL = 30;
+
+    /**
+     * Inicia sesión con correo y contraseña. Máximo 5 intentos fallidos por minuto (por correo y equipo).
+     * Los primeros 4 fallos avisan cuántos intentos quedan; en el 5.º ya se muestra el aviso de límite (no hasta el 6.º).
+     * Rol Orientador: todos comparten el mismo correo, así que cada orientador cuenta sus intentos por separado
+     * (los fallos de uno no bloquean a los demás); el tope general del correo evita adivinar claves de muchos nombres.
+     */
     public function login(Request $request): JsonResponse
     {
         $credenciales = $request->validate([
@@ -36,15 +49,14 @@ class AuthController extends Controller
         unset($credenciales['orientador']);
 
         $credenciales['email'] = Str::lower(trim($credenciales['email']));
-        $clave = $credenciales['email'] . '|' . $request->ip();
+        $claveRol = $credenciales['email'] . '|' . $request->ip();
+        $clave = $nombreOrientador ? $claveRol . '|' . Str::lower(trim($nombreOrientador)) : $claveRol;
 
-        if (RateLimiter::tooManyAttempts($clave, 5)) {
-            $segundos = RateLimiter::availableIn($clave);
+        if (RateLimiter::tooManyAttempts($clave, self::MAX_INTENTOS)
+            || ($nombreOrientador && RateLimiter::tooManyAttempts($claveRol, self::MAX_INTENTOS_ROL))) {
+            $segundos = max(RateLimiter::availableIn($clave), $nombreOrientador ? RateLimiter::availableIn($claveRol) : 0);
 
-            return response()->json([
-                'ok'      => false,
-                'mensaje' => "Demasiados intentos. Intenta de nuevo en {$segundos} segundos.",
-            ], 429);
+            return $this->limiteAlcanzado($segundos);
         }
 
         [$usuario, $bloqueo] = $this->usuarioValido($credenciales['email'], $credenciales['password'], $nombreOrientador);
@@ -60,11 +72,22 @@ class AuthController extends Controller
         }
 
         if (!$usuario) {
-            RateLimiter::hit($clave, 60);
+            RateLimiter::hit($clave, self::BLOQUEO_SEGUNDOS);
+            if ($nombreOrientador) {
+                RateLimiter::hit($claveRol, self::BLOQUEO_SEGUNDOS);
+            }
+
+            $restantes = RateLimiter::remaining($clave, self::MAX_INTENTOS);
+
+            // Este fue el 5.º intento fallido: el aviso de límite sale YA, sin esperar a un 6.º intento
+            if ($restantes <= 0) {
+                return $this->limiteAlcanzado(RateLimiter::availableIn($clave));
+            }
 
             return response()->json([
-                'ok'      => false,
-                'mensaje' => 'Correo o contraseña incorrectos.',
+                'ok'                  => false,
+                'mensaje'             => 'Correo o contraseña incorrectos. ' . ($restantes === 1 ? 'Te queda 1 intento.' : "Te quedan {$restantes} intentos."),
+                'intentos_restantes'  => $restantes,
             ], 422);
         }
 
@@ -73,6 +96,19 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         return response()->json($this->datosUsuario($request, true));
+    }
+
+    /** Respuesta de "límite de intentos alcanzado" (429). Trae los segundos de espera para que la pantalla los cuente. */
+    private function limiteAlcanzado(int $segundos): JsonResponse
+    {
+        $segundos = max(1, $segundos);
+
+        return response()->json([
+            'ok'       => false,
+            'limite'   => true,
+            'segundos' => $segundos,
+            'mensaje'  => 'Llegaste al límite de ' . self::MAX_INTENTOS . " intentos. Por seguridad espera {$segundos} segundos para volver a intentar.",
+        ], 429)->header('Retry-After', (string) $segundos);
     }
 
     /**

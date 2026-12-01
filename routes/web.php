@@ -17,7 +17,10 @@ Route::get('/', [PaginasController::class, 'inicio']);
 Route::get('/login', [PaginasController::class, 'login'])->name('login');
 
 // Inicio y cierre de sesión
-Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:20,1')->name('auth.login');
+// El límite de 5 intentos fallidos (por correo, equipo y, en Orientador, por nombre) lo controla AuthController::login.
+// Aquí solo queda un tope general contra inundaciones: es alto a propósito porque toda la escuela sale a internet con la MISMA IP
+// y antes (20 por minuto) se agotaba con inicios de sesión correctos y mostraba «demasiados intentos» sin que nadie fallara 5 veces.
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:120,1,login')->name('auth.login');
 // "Olvidé mi contraseña": no necesita haber iniciado sesión (cualquiera podría usarla),
 // por eso tiene un límite de 5 veces por minuto. Al no usar sesión, el sistema trabaja menos en cada petición.
 Route::post('/auth/olvide', [AuthController::class, 'olvide'])

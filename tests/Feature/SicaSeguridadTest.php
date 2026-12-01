@@ -21,6 +21,9 @@ class SicaSeguridadTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware(ValidateCsrfToken::class);
         RateLimiter::clear('director@epo6.edu.mx|127.0.0.1');
+        RateLimiter::clear('orientador1@epo6.edu.mx|127.0.0.1|ana');
+        RateLimiter::clear('orientador1@epo6.edu.mx|127.0.0.1|luis');
+        RateLimiter::clear('orientador1@epo6.edu.mx|127.0.0.1');
         $this->seed(UsuarioSeeder::class);
     }
 
@@ -57,12 +60,60 @@ class SicaSeguridadTest extends TestCase
         $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'otra'])->assertStatus(422);
     }
 
-    public function test_login_se_bloquea_tras_5_intentos_fallidos(): void
+    public function test_login_avisa_el_limite_en_el_quinto_intento_fallido(): void
     {
-        for ($i = 0; $i < 5; $i++) {
+        // Intentos 1 a 4: «incorrectos» y cuántos quedan
+        foreach ([4, 3, 2, 1] as $quedan) {
+            $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'x'])
+                ->assertStatus(422)
+                ->assertJsonPath('intentos_restantes', $quedan);
+        }
+
+        // Intento 5: ya sale el aviso de límite (antes salía hasta el 6.º)
+        $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'x'])
+            ->assertStatus(429)
+            ->assertJsonPath('limite', true)
+            ->assertJsonStructure(['segundos', 'mensaje'])
+            ->assertHeader('Retry-After');
+
+        // Ya bloqueado: ni con la contraseña correcta entra mientras dura la espera
+        $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'prepa06'])
+            ->assertStatus(429)->assertJsonPath('limite', true);
+    }
+
+    public function test_el_aviso_de_intentos_restantes_dice_la_cantidad(): void
+    {
+        $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'x'])
+            ->assertJsonPath('mensaje', 'Correo o contraseña incorrectos. Te quedan 4 intentos.');
+        foreach (range(1, 3) as $i) {
+            $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'x']);
+        }
+        $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'x'])->assertStatus(429);
+    }
+
+    public function test_entrar_bien_reinicia_los_intentos_fallidos(): void
+    {
+        foreach (range(1, 4) as $i) {
             $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'x'])->assertStatus(422);
         }
-        $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'prepa06'])->assertStatus(429);
+        $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'prepa06'])->assertOk();
+        $this->postJson('/auth/login', ['email' => 'director@epo6.edu.mx', 'password' => 'x'])
+            ->assertStatus(422)->assertJsonPath('intentos_restantes', 4);
+    }
+
+    public function test_los_fallos_de_un_orientador_no_bloquean_a_otro(): void
+    {
+        \App\Models\Orientador::create(['nombre' => 'Ana']);
+        \App\Models\Orientador::create(['nombre' => 'Luis']);
+        $correo = 'orientador1@epo6.edu.mx';
+
+        foreach (range(1, 4) as $i) {
+            $this->postJson('/auth/login', ['email' => $correo, 'password' => 'x', 'orientador' => 'Ana'])->assertStatus(422);
+        }
+        $this->postJson('/auth/login', ['email' => $correo, 'password' => 'x', 'orientador' => 'Ana'])->assertStatus(429);
+
+        // Ana quedó bloqueada, pero Luis (mismo correo de rol, misma red) entra sin problema
+        $this->postJson('/auth/login', ['email' => $correo, 'password' => 'prepa06', 'orientador' => 'Luis'])->assertOk();
     }
 
     public function test_sin_sesion_no_se_ve_el_estado(): void
