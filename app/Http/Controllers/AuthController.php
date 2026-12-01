@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\SesionPorRol;
 use App\Models\Orientador;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -65,6 +66,16 @@ class AuthController extends Controller
             return response()->json([
                 'ok'      => false,
                 'mensaje' => 'Correo o contraseña incorrectos.',
+            ], 422);
+        }
+
+        // La pestaña dice con qué rol quiere entrar (X-Sica-Rol): la cuenta debe ser de ese rol. Si no, no se abre ninguna sesión.
+        $rolPedido = SesionPorRol::rolDe($request);
+
+        if ($rolPedido !== null && $usuario->rol !== $rolPedido) {
+            return response()->json([
+                'ok'      => false,
+                'mensaje' => 'Esa cuenta no corresponde al rol seleccionado.',
             ], 422);
         }
 

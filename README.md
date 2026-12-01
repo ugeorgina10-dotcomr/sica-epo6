@@ -47,6 +47,19 @@ También puedes reemplazar los archivos de `public/plantillas`; esos se usan mie
 - El PDF de credenciales se descarga en tamaño Carta u Oficio, con las credenciales a tamaño real.
 - Si el diseño usa elementos muy especiales (efectos, WordArt, formas rotadas) puede que no se dibujen igual: revisa la vista previa.
 
+## Los 4 roles abiertos a la vez (mismo navegador)
+Cada rol tiene su **propia sesión**: puedes tener Control Escolar, Orientador, Director y Subdirector abiertos al mismo tiempo, **una pestaña por rol**.
+1. Abre una pestaña, elige el rol (Control Escolar sale primero en la lista) e inicia sesión. La dirección cambia a `/?rol=control` (o `orientador`, `director`, `subdirector`).
+2. Para otro rol, abre **otra pestaña** en la dirección del sistema e inicia sesión con ese rol. La primera pestaña sigue abierta.
+3. Recargar (F5) o «Recargar sistema» vuelve al mismo rol de esa pestaña. «Cerrar sesión» cierra solo el rol de esa pestaña.
+Cómo funciona: `app/Http/Middleware/SesionPorRol.php` usa una cookie por rol (`sica_sesion_control`, ...). Solo elige qué sesión leer; el rol y los permisos reales
+salen siempre de la cuenta guardada en esa sesión. Si abres dos pestañas con el MISMO rol comparten sesión (como antes).
+En el mismo navegador solo cabe un Orientador a la vez (para dos orientadores a la vez usa otro navegador o una ventana de incógnito).
+
+## Reporte de un solo alumno (Panel de Orientadores)
+Si escribes un nombre en el **Buscador de Alumno**, «Descargar Excel / PDF» baja solo el historial de ese alumno (del período elegido: día, semana o mes;
+sus faltas salen como «Sin registro»). Con el buscador vacío baja el grupo completo, como siempre.
+
 ## Límite de intentos al iniciar sesión
 Se permiten **5 intentos fallidos por minuto** (por correo y equipo). Los primeros 4 fallos avisan cuántos intentos quedan; en el 5.º sale
 el aviso de límite y el botón «Ingresar» queda bloqueado con una cuenta regresiva (ni con la contraseña correcta se entra mientras dura la espera).

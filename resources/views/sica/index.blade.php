@@ -391,10 +391,10 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="mb-3">
  <label class="form-label">Seleccionar Rol</label>
  <select id="rol-select" class="form-select shadow-sm" onchange="actualizarCredenciales(true)">
+ <option value="control" selected>Encargado de Control Escolar</option>
  <option value="orientador">Orientador</option>
  <option value="director">Director</option>
  <option value="subdirector">Subdirector</option>
- <option value="control">Encargado de Control Escolar</option>
  </select>
  </div>
  <!-- Solo aparece cuando el rol elegido es Orientador: ahí se elige su nombre de la lista que subió Control Escolar. El grupo se calcula solo, el orientador no lo elige. -->
@@ -740,6 +740,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="d-flex gap-2 flex-wrap grupo-botones">
  <button onclick="descargarReporte('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar Excel</button>
  <button onclick="descargarReporte('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar PDF</button>
+ <div class="w-100 small text-muted" id="nota-descarga-busqueda">Si escribes un nombre en el Buscador de Alumno, se descarga solo el historial de ese alumno.</div>
  </div>
  </div>
  <div class="table-responsive bg-white rounded-3 p-2 border shadow-sm mb-4">
@@ -925,8 +926,30 @@ window.SICA_CLAVES = @json($claves ?? null);   // solo Control Escolar con sesi�
 window.SICA_ESTADO = @json($estado ?? null);   // solo con sesión iniciada: listas, horarios y asistencias ya vienen incluidos en la página
 </script>
 <script>
-/* ============ DATOS (guardados en el navegador) ============ */
-const LS = 'sica_epo6_v4';
+/* ============ UNA SESIÓN POR ROL (los 4 roles abiertos a la vez en el mismo navegador) ============
+ * Cada pestaña trabaja con UN rol. La URL lleva ese rol (/?rol=control) y todas las peticiones al servidor mandan el encabezado
+ * X-Sica-Rol: así el servidor usa la cookie de sesión de ese rol y no la de otra pestaña. Lo que se guarda en el navegador
+ * (datos, cola de escaneos, pendientes) también lleva el rol en su nombre para que las pestañas no se pisen entre sí.
+ * Solo sirve para elegir la sesión: los permisos reales los decide siempre el servidor. */
+const ROLES_SICA = ['control', 'orientador', 'director', 'subdirector'];
+let ROL_SESION = (function () { try { const r = new URLSearchParams(location.search).get('rol'); return ROLES_SICA.indexOf(r) > -1 ? r : null; } catch (e) { return null; } })();
+const SUF_ROL = ROL_SESION ? '_' + ROL_SESION : '';   // se fija al abrir la página: al iniciar sesión la página se recarga con el rol en la URL
+(function () {
+ const fetchOriginal = window.fetch.bind(window);
+ window.fetch = function (url, opciones) {
+  try {
+   if (ROL_SESION && typeof url === 'string' && url.indexOf('pulso.php') === -1 && (url.charAt(0) === '/' || url.indexOf(location.origin) === 0)) {
+    opciones = Object.assign({}, opciones);
+    const h = new Headers(opciones.headers || {});
+    h.set('X-Sica-Rol', ROL_SESION);
+    opciones.headers = h;
+   }
+  } catch (e) {}
+  return fetchOriginal(url, opciones);
+ };
+})();
+const LS = 'sica_epo6_v4' + SUF_ROL;
+const TITULO_BASE = document.title;
 /*
  * Limpieza única de los datos guardados en el navegador.
  * Para volver a borrar en el futuro, cambia '_3' por '_4'.
@@ -934,7 +957,7 @@ const LS = 'sica_epo6_v4';
  */
 const LIMPIEZA = 'sica_epo6_limpieza_3';
 if (!localStorage.getItem(LIMPIEZA)) {
- localStorage.removeItem(LS);
+ ['', '_control', '_orientador', '_director', '_subdirector'].forEach(x => localStorage.removeItem('sica_epo6_v4' + x));
  localStorage.removeItem('sica_epo6_plantilla_oficial');
  localStorage.setItem(LIMPIEZA, '1');
 }
@@ -1061,10 +1084,10 @@ function fetchT(url, opciones, ms) {
 function guardarPaginaOffline() {
  try {
   if (!navigator.serviceWorker) return;
-  navigator.serviceWorker.ready.then(reg => { if (reg.active) reg.active.postMessage('guardar-pagina'); }).catch(() => {});
+  navigator.serviceWorker.ready.then(reg => { if (reg.active) reg.active.postMessage({tipo: 'guardar-pagina', rol: ROL_SESION}); }).catch(() => {});
  } catch (e) {}
 }
-const PEND_TODO = 'sica_epo6_pend_todo';   // marca: hay cambios guardados solo en este equipo (se hicieron sin internet)
+const PEND_TODO = 'sica_epo6_pend_todo' + SUF_ROL;   // marca: hay cambios guardados solo en este equipo (se hicieron sin internet)
 /*
  * ---- Guardado de todo (alumnos, asistencias, horarios) ----
  * Antes se reenviaba TODA la base (todos los alumnos con todo su historial) en cada cambio: con listas grandes el envío
@@ -2000,11 +2023,14 @@ function intentarEntrar(reintento) {
  _entrando = true;
  const btnIngresar = $('#btn-ingresar').prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Entrando...');
  const listo = () => { _entrando = false; if (Date.now() < _esperaLoginHasta) return; btnIngresar.prop('disabled', false).text('Ingresar al Sistema'); };
- fetchT('/auth/login', {
+ // Cada rol tiene su propia sesión (y su propio código de seguridad): al elegir otro rol se pide el código de ESE rol antes de entrar
+ const rolAnterior = ROL_SESION;
+ ROL_SESION = rol;
+ (rolAnterior === rol ? Promise.resolve() : refrescarCsrf()).then(() => fetchT('/auth/login', {
  method: 'POST',
  headers: {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''},
  body: JSON.stringify({email: ($('#input-correo').val() || '').trim() || correosRoles[rol] || '', password: clave, orientador: orientadorActivo ? orientadorActivo.nombre : null})
- }, 20000)
+ }, 20000))
  .catch(e => { const x = new Error('sin-red'); x.red = true; throw x; })   // solo un fallo de conexión real llega a ser "sin conexión"
  .then(r => r.json().catch(() => ({})).then(d => ({status: r.status, ...d})))
  .then(d => {
@@ -2020,7 +2046,6 @@ function intentarEntrar(reintento) {
  return;
  }
  if (d.csrf) $('meta[name="csrf-token"]').attr('content', d.csrf);
- aplicarPrecarga(d);   // estado completo + contraseñas (Control Escolar) llegan con el inicio de sesión
  // El rol real lo dice el SERVIDOR. Si no coincide con el elegido (alguien modificó la página desde las herramientas del navegador), se cierra la sesión.
  if (d.rol !== rol) {
  orientadorActivo = null;
@@ -2032,10 +2057,12 @@ function intentarEntrar(reintento) {
  if (orientadorActivo) localStorage.setItem('sica_orientador', orientadorActivo.id);   // para recordar quién eres si recargas la página
  $('#input-clave').val('').attr('type','password');
  $('#ojo-abierto').removeClass('d-none'); $('#ojo-cerrado').addClass('d-none');
- // Se mantiene "Entrando..." hasta que el panel esté 100% listo (datos, plantillas y librerías ya cargadas)
+ // La pestaña se abre de nuevo con el rol en la dirección (/?rol=control): así todo lo que guarda esta pestaña queda separado
+ // del de los otros roles, y recargar (F5) vuelve al mismo rol. Se mantiene "Entrando..." hasta que cargue.
+ try { sessionStorage.setItem('sica_guardar_offline', '1'); } catch (e) {}
  _entrando = true;
  btnIngresar.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Entrando...');
- entrarAlSistema(false).then(listo, listo);
+ location.replace('/?rol=' + encodeURIComponent(rol));
  })
  .catch(err => {
  listo();
@@ -2065,6 +2092,7 @@ function mostrarSeccion(id) {
  if (!plantillasPedidas && !(ES_MOVIL && rol === 'orientador')) { plantillasPedidas = true; cargarPlantillasDefault(); }   // las plantillas de Word solo se bajan al entrar
  sincronizarFiltroLector();
  $('#badge-rol-activo').text('Rol: ' + nombresRoles[rol] + (orientadorActivo ? ' — ' + orientadorActivo.nombre : ''));
+ document.title = nombresRoles[rol] + ' | SICA-EPO6';   // con varios roles abiertos, cada pestaña dice cuál es
  indicePanelActual = 0;
  if (rol === 'orientador') {
  gruposDelOrientador = calcularGruposOrientador(orientadorActivo.id);
@@ -2109,7 +2137,7 @@ function recargarSistema(btn) {
   } catch (e) {}
   return Promise.all(tareas.map(t => t.catch(() => {})));
  };
- const irAlInicio = () => { location.replace('/?r=' + Date.now()); };   // el parámetro evita usar una copia vieja del navegador
+ const irAlInicio = () => { location.replace('/?r=' + Date.now() + (ROL_SESION ? '&rol=' + ROL_SESION : '')); };   // el parámetro evita usar una copia vieja del navegador
  // Si la limpieza tarda (justo cuando el sistema está trabado), no se espera más de 0.8 segundos
  Promise.race([limpiar(), new Promise(res => setTimeout(res, 800))]).then(irAlInicio, irAlInicio);
  // Último recurso: si por algo no se movió, se fuerza la recarga normal
@@ -2118,8 +2146,9 @@ function recargarSistema(btn) {
 function cerrarSesion() {
  Object.keys(scanners).forEach(detener);
  // El modo sin internet guarda la página de inicio para abrir sin conexión: al cerrar sesión se borra esa copia
- try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('limpiar-paginas'); } catch (e) {}
- localStorage.removeItem('sica_orientador');
+ // Solo se borra la copia guardada de ESTE rol (los otros roles abiertos en el navegador siguen intactos)
+ try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({tipo: 'limpiar-paginas', rol: ROL_SESION}); } catch (e) {}
+ if (rolActivo === 'orientador') localStorage.removeItem('sica_orientador');   // el nombre recordado es solo del rol Orientador
  orientadorActivo = null;
  rolActivo = null;
  _etagEstado = null;
@@ -2131,6 +2160,10 @@ function cerrarSesion() {
  .then(d => { if (d && d.csrf) $('meta[name="csrf-token"]').attr('content', d.csrf); })
  .catch(() => {})
  .then(() => cargarOrientadoresLogin());
+ // El cierre ya salió con el encabezado de este rol: desde aquí esta pestaña vuelve a ser "sin rol" (pantalla de inicio)
+ ROL_SESION = null;
+ try { history.replaceState(null, '', '/'); } catch (e) {}
+ try { document.title = TITULO_BASE; } catch (e) {}
  mostrarSeccion('vista-inicio');
 }
 function seleccionarPerfil(perfil) {
@@ -2946,7 +2979,7 @@ function confirmarOlvido(reintento) {
  Cada escaneo se guarda primero en este equipo y se envía al servidor en cuanto hay conexión.
  Un escaneo solo sale de la cola cuando el servidor confirma que lo guardó: si no hay internet
  se queda esperando (aunque se cierre la página o el navegador) y se reintenta solo. */
-const LS_COLA = 'sica_epo6_cola_v1';
+const LS_COLA = 'sica_epo6_cola_v1' + SUF_ROL;
 let colaEscaneos = [];
 try { colaEscaneos = JSON.parse(localStorage.getItem(LS_COLA) || '[]'); } catch (e) { colaEscaneos = []; }
 if (!Array.isArray(colaEscaneos)) colaEscaneos = [];
@@ -3717,19 +3750,31 @@ function descargarReporte(formato) {
  } else {
   tp = 'Día: ' + dma(ini); tag = 'Dia_' + dma(ini).replace(/\//g, '-');
  }
- const nombreArchivo = 'Reporte_asistencia_' + turnoActivo + '_' + tag;
  const filas = [];
- const lista = filtrados(), hoyF = hoy();
- // Los alumnos sin registro también salen en la lista (en otro color), pero solo en días de clases que ya pasaron y en los que alguien del grupo sí vino
+ const grupoCompleto = filtrados(), hoyF = hoy();
+ // Si hay alguien escrito en el Buscador de Alumno, el reporte es SOLO de esa(s) persona(s) (lo mismo que se ve en la tabla)
+ const buscado = ($('#buscador-alumno').val() || '').trim(), q = norm(buscado);
+ const lista = q ? grupoCompleto.filter(a => norm(a.nombre).includes(q)) : grupoCompleto;
+ if (q && !lista.length) { alert('No hay ningún alumno que coincida con "' + buscado + '". Borra el buscador para descargar el grupo completo.'); return; }
+ let nombreArchivo = 'Reporte_asistencia_' + turnoActivo + '_' + tag;
+ const lineasTitulo = ['Reporte de asistencia', 'Turno ' + turnoActivo, tp];
+ if (q) {
+  // Un solo alumno: su nombre va en el título y en el archivo. Si la búsqueda coincide con varios, se indica la búsqueda.
+  lineasTitulo.splice(1, 0, lista.length === 1 ? 'Alumno: ' + lista[0].nombre : 'Búsqueda: "' + buscado + '" (' + lista.length + ' alumnos)');
+  const quitaAcentos = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  nombreArchivo = 'Historial_' + quitaAcentos(lista.length === 1 ? lista[0].nombre : buscado) + '_' + tag;
+ }
+ // Los alumnos sin registro también salen en la lista (en otro color), pero solo en días de clases que ya pasaron y en los que alguien del GRUPO sí vino
+ // (se revisa el grupo completo, no solo al alumno buscado: así sus faltas también aparecen como "Sin registro")
  const diaConClase = {};
- dias.forEach(f => { const d = new Date(f + 'T12:00:00').getDay(); diaConClase[f] = f <= hoyF && d !== 0 && d !== 6 && lista.some(a => a.reg[f] && (a.reg[f].entrada || a.reg[f].salida)); });
+ dias.forEach(f => { const d = new Date(f + 'T12:00:00').getDay(); diaConClase[f] = f <= hoyF && d !== 0 && d !== 6 && grupoCompleto.some(a => a.reg[f] && (a.reg[f].entrada || a.reg[f].salida)); });
  // Primero por fecha y, dentro de cada fecha, el orden de la lista de alumnos
  dias.forEach(f => lista.forEach(a => {
   const r = a.reg[f], base = {Fecha:dma(f), CURP:a.curp, Alumno:a.nombre, Grado:a.grado, Grupo:a.grupo, Turno:a.turno};
   if (r && (r.entrada || r.salida)) filas.push(Object.assign(base, {Entrada:r.entrada ? h12(r.entrada) : '—', Salida:r.salida ? h12(r.salida) : 'Pendiente', 'Retardo entrada':textoRetardo(a, r, f).ent, 'Retardo salida':textoRetardo(a, r, f).sal, Estatus:estatusDe(a, r, f)}));
   else if (diaConClase[f]) filas.push(Object.assign(base, {Entrada:'—', Salida:'—', 'Retardo entrada':'—', 'Retardo salida':'—', Estatus:'Sin registro'}));
  }));
- descargar(nombreArchivo, filas, formato, ['Reporte de asistencia', 'Turno ' + turnoActivo, tp]);
+ descargar(nombreArchivo, filas, formato, lineasTitulo);
 }
 /* ============ CONTROL ESCOLAR: ESTADÍSTICAS Y GRÁFICA ============ */
 function statsGrados(periodo) {
@@ -4564,7 +4609,10 @@ function entrarAlSistema(restaurando) {
   // Se actualiza con el servidor en segundo plano (primera consulta: "sin cambios" (304) si el estado ya venía en el inicio de sesión)
   cargarDesdeServidor();
   // Al recargar, el modo sin internet ya guardó la página con la sesión: no hace falta pedirla otra vez (era una petición de más)
-  if (!restaurando) setTimeout(guardarPaginaOffline, 4000);   // al iniciar sesión sí: así se puede abrir sin internet
+  // (tras iniciar sesión la página se recarga con el rol en la dirección: esa primera carga también guarda la copia)
+  let recienEntro = false;
+  try { recienEntro = sessionStorage.getItem('sica_guardar_offline') === '1'; sessionStorage.removeItem('sica_guardar_offline'); } catch (e) {}
+  if (!restaurando || recienEntro) setTimeout(guardarPaginaOffline, 4000);   // al iniciar sesión sí: así se puede abrir sin internet
  });
 }
 /* Pantalla de "Cargando…" a todo lo ancho (solo al recargar con la sesión abierta; al iniciar sesión basta el botón "Entrando...") */
@@ -4703,7 +4751,7 @@ function vigilarRetardoSalida() {
 }
 $(function () {
  precalentarPlantillas();   // las plantillas de Word se leen ya, antes de iniciar sesión
- try { if (location.search.indexOf('r=') > -1) history.replaceState(null, '', '/'); } catch (e) {}   // quita el ?r= de la recarga
+ try { if (/[?&]r=/.test(location.search)) history.replaceState(null, '', '/' + (ROL_SESION ? '?rol=' + ROL_SESION : '')); } catch (e) {}   // quita el ?r= de la recarga (conserva el rol)
  if (Array.isArray(window.SICA_ORIENTADORES)) db.orientadores = window.SICA_ORIENTADORES;   // ya vienen en la página
  // Con sesión abierta el estado completo ya viene dentro de la página: se usa al instante y la primera consulta al servidor responde "sin cambios" (304)
  if (window.SICA_SESION) aplicarPrecarga({estado: window.SICA_ESTADO, claves: window.SICA_CLAVES});   // estado + contraseñas ya vienen en la página

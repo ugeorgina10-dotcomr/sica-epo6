@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\CabecerasSeguridad;
 use App\Http\Middleware\PulsoTrasCambio;
+use App\Http\Middleware\SesionPorRol;
 use App\Http\Middleware\VerificarPermisoSica;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Si el sistema está detrás de otro servidor (como en Render), confía en él para saber si la conexión es segura (HTTPS)
         // y para conocer la IP real de cada persona (se usa para limitar los intentos de inicio de sesión).
         $middleware->trustProxies(at: '*');
+
+        // Una cookie de sesión por rol: los 4 roles pueden estar abiertos a la vez en el mismo navegador (va ANTES de StartSession)
+        $middleware->web(prepend: [SesionPorRol::class]);
 
         // Protecciones de seguridad en todas las respuestas
         $middleware->append(CabecerasSeguridad::class);

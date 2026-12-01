@@ -6,7 +6,7 @@
  * - /api y /auth NUNCA se guardan: siempre van al servidor (los datos viven en la base de datos).
  * Si cambias algo en /vendor, sube el número de VERSION para que los equipos descarguen la copia nueva.
  */
-const VERSION = 'sica-v38';
+const VERSION = 'sica-v39';
 const C_ESTATICOS = VERSION + '-estaticos';
 const C_PAGINAS = VERSION + '-paginas';
 
@@ -56,12 +56,23 @@ self.addEventListener('activate', e => {
 // Al cerrar sesión, la página avisa para borrar la copia guardada (trae el nombre y rol de quien la abrió)
 // Al iniciar sesión (o al abrir con sesión), avisa para guardar la copia YA CON la sesión: así, si luego
 // se abre sin internet, entra directo al sistema en vez de mostrar "Sin conexión".
+// La copia de la página se guarda POR ROL ("/?rol=control", "/?rol=orientador"...): con varios roles abiertos a la vez en el mismo
+// navegador, la copia de uno nunca se le muestra a otro.
+const ROLES = ['control', 'orientador', 'director', 'subdirector'];
+const claveCopia = rol => '/' + (ROLES.indexOf(rol) > -1 ? '?rol=' + rol : '');
+const rolDeUrl = url => url.searchParams.get('rol');
+
 self.addEventListener('message', e => {
-  if (e.data === 'limpiar-paginas') e.waitUntil(caches.delete(C_PAGINAS));
-  if (e.data === 'guardar-pagina') {
+  const m = e.data, tipo = (m && m.tipo) || m, rol = m && m.rol;
+  if (tipo === 'limpiar-paginas') {
+    // Con rol: solo se borra la copia de ese rol. Sin rol: todas.
+    e.waitUntil(rol ? caches.open(C_PAGINAS).then(c => c.delete(claveCopia(rol))) : caches.delete(C_PAGINAS));
+  }
+  if (tipo === 'guardar-pagina') {
+    const clave = claveCopia(rol);
     e.waitUntil(
-      fetch('/', { credentials: 'same-origin', cache: 'no-store' }).then(res => {
-        if (res.ok && !res.redirected) return caches.open(C_PAGINAS).then(c => c.put('/', res));
+      fetch(clave, { credentials: 'same-origin', cache: 'no-store', headers: ROLES.indexOf(rol) > -1 ? { 'X-Sica-Rol': rol } : {} }).then(res => {
+        if (res.ok && !res.redirected) return caches.open(C_PAGINAS).then(c => c.put(clave, res));
       }).catch(() => {})
     );
   }
@@ -81,13 +92,13 @@ self.addEventListener('fetch', e => {
     const red = fetch(req).then(res => {
       if (res.ok && !res.redirected && url.pathname === '/') {
         const copia = res.clone();
-        caches.open(C_PAGINAS).then(c => c.put('/', copia));
+        caches.open(C_PAGINAS).then(c => c.put(claveCopia(rolDeUrl(url)), copia));
       }
       return res;
     });
     let sirvioCopia = false;
     const rapido = url.pathname === '/'
-      ? Promise.race([red, new Promise((ok, no) => setTimeout(() => caches.match('/', { cacheName: C_PAGINAS }).then(r => { if (r) { sirvioCopia = true; ok(r); } }), 4000))])
+      ? Promise.race([red, new Promise((ok, no) => setTimeout(() => caches.match(claveCopia(rolDeUrl(url)), { cacheName: C_PAGINAS }).then(r => { if (r) { sirvioCopia = true; ok(r); } }), 4000))])
       : red;
     // Si se abrió la copia guardada porque el servidor tardaba, en cuanto llega la página nueva se le avisa al teléfono para que se actualice
     e.waitUntil(red.then(res => {
@@ -95,7 +106,7 @@ self.addEventListener('fetch', e => {
     }).catch(() => {}));
     e.respondWith(
       rapido.catch(() =>
-        caches.match('/', { cacheName: C_PAGINAS }).then(r => r || new Response(
+        caches.match(claveCopia(rolDeUrl(url)), { cacheName: C_PAGINAS }).then(r => r || new Response(
           '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
           '<body style="font-family:sans-serif;text-align:center;padding:40px"><h2>Sin conexión</h2>' +
           '<p>Abre el sistema una vez con internet para poder usarlo después sin conexión.</p></body>',
