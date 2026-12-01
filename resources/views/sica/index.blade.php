@@ -1015,6 +1015,7 @@ function guardarOrientadoresServidor() {
    return true;
   });
  }).catch(e => {
+  if (e !== 'sesion') alert('No se pudo guardar en el servidor (' + (e === 'csrf' ? 'la sesión se renovó, inténtalo otra vez' : 'revisa tu conexión') + '). Los cambios siguen en este equipo; vuelve a intentarlo.');
   if (e !== 'sesion') caja.removeClass('text-muted text-success').addClass('text-danger').text('⚠ No se pudo guardar en el servidor (' + (e === 'csrf' ? 'la sesión se renovó, inténtalo otra vez' : 'revisa tu conexión') + '). Los cambios siguen en este equipo; vuelve a intentarlo.');
   return false;
  }).finally(() => { _oriGuardando--; _oriUltimoCambio = Date.now(); });
@@ -1042,6 +1043,8 @@ const guardarYa = () => { if (ES_MOVIL) return; clearTimeout(_temporizadorSave);
  */
 /* Aviso que NO bloquea la pantalla (a diferencia de alert): sale abajo, se va solo y se puede seguir trabajando o escaneando */
 function avisoRapido(mensaje, ms) {
+ alert(mensaje);   // todos los avisos de una acción salen como el cuadro del navegador («... dice»)
+ return;
  try {
   let cont = document.getElementById('avisos-rapidos');
   if (!cont) {
@@ -1828,6 +1831,7 @@ function cargarHorarioInline(sel) {
  * así el siguiente escaneo ya la respeta, y se manda al servidor sin pedir confirmación. Los demás equipos la reciben en su próxima consulta.
  * Si el dato no es válido no se guarda y se explica abajo del renglón (en rojo).
  */
+let _horTocado = {};   // por grupo: qué campos del horario ya se llenaron/confirmaron (entrada, salida, tolerancia de entrada y de salida)
 let _horTimer = null, _horPend = [];   // _horPend: renglones editados que esperan el guardado (se avisa en todos, no solo en el último)
 function leerHorarioInline(it) {
  const num = (v, d) => String(v).trim() === '' ? d : Number(v);   // vacío = valor por defecto
@@ -1846,6 +1850,14 @@ function horarioCambiado(input, ya) {
  const it = $(input).closest('.ori-hor'), k = it.find('select').val();
  if (!k) return;
  const v = leerHorarioInline(it);
+ // El mensaje "Horario guardado" sale hasta que se pusieron los 4 datos: hora de entrada, hora de cierre y las dos tolerancias.
+ // Un horario que ya estaba guardado cuenta como completo (si solo se corrige un dato, avisa de inmediato).
+ const T = _horTocado[k] = _horTocado[k] || {};
+ const previo = db.horarios[k];
+ if (previo && previo.entrada && previo.salida && previo.tolEntrada !== undefined && previo.tolSalida !== undefined) T.e = T.s = T.te = T.ts = true;
+ if (ya === 'ahora') T.e = T.s = T.te = T.ts = true;   // botón «Guardar ahora»: la persona confirma que ya terminó
+ else if (ya) { const $i = $(input); if ($i.hasClass('hor-ent')) T.e = true; else if ($i.hasClass('hor-sal')) T.s = true; else if ($i.hasClass('hor-tol-ent')) T.te = true; else if ($i.hasClass('hor-tol-sal')) T.ts = true; }
+ const completo = !!(T.e && T.s && T.te && T.ts);
  if (v.error) {   // mientras se escribe solo se avisa que falta; al terminar (change) se explica el problema en rojo
   // Si solo faltan las horas (se está llenando el renglón paso a paso: tolerancia de entrada, luego salida, etc.) NO se avisa nada:
   // el único mensaje es el final de "Horario guardado", cuando ya está todo completo y se guardó.
@@ -1856,7 +1868,7 @@ function horarioCambiado(input, ya) {
  h.entrada = v.e; h.salida = v.s; h.tolEntrada = v.te; h.tolSalida = v.ts;   // ya vale para el siguiente escaneo
  try { localStorage.setItem(LS, JSON.stringify(db)); } catch (x) {}
  const antes = _horPend.find(x => x.k === k);
- _horPend = _horPend.filter(x => x.k !== k).concat([{it: it, k: k, v: v, ya: !!ya || !!(antes && antes.ya)}]);
+ _horPend = _horPend.filter(x => x.k !== k).concat([{it: it, k: k, v: v, ya: !!ya || !!(antes && antes.ya), av: (!!ya && completo) || !!(antes && antes.av)}]);
  clearTimeout(_horTimer);
  _horTimer = setTimeout(() => {
   _horTimer = null;
@@ -1864,7 +1876,7 @@ function horarioCambiado(input, ya) {
   guardarOrientadoresServidor().then(ok => lote.forEach(x => {
    const c = parseClave(x.k);
    if (ok) {
-    ponerEstadoHor(x.it, x.k, 'text-success', 'Horario guardado: ' + c.grado + '° grado, grupo ' + c.grupo + ' (' + c.turno + ').\nTolerancia de entrada ' + x.v.te + ' min y de salida ' + x.v.ts + ' min.', x.ya);
+    ponerEstadoHor(x.it, x.k, 'text-success', 'Horario guardado: ' + c.grado + '° grado, grupo ' + c.grupo + ' (' + c.turno + ').\nTolerancia de entrada ' + x.v.te + ' min y de salida ' + x.v.ts + ' min.', x.av);
     $('#resumen-horario-grupo').text('✔ Horario guardado: ' + c.grado + '° grado, grupo ' + c.grupo + ' (' + c.turno + ') de ' + h12(x.v.e) + ' a ' + h12(x.v.s) + ' · tolerancia de entrada ' + x.v.te + ' min, de salida ' + x.v.ts + ' min.');
    } else ponerEstadoHor(x.it, x.k, 'text-danger', 'No se pudo guardar en el servidor. El cambio ya funciona en este equipo; revisa tu conexión y pulsa «Guardar ahora».', true);
   }));
@@ -1874,7 +1886,7 @@ function horarioCambiado(input, ya) {
 /* Botón «Guardar ahora»: igual que el guardado automático, pero al momento y sin cuadro de confirmación */
 function guardarHorarioInline(btn) {
  if (rolActivo !== 'control') { alert('Solo el Encargado de Control Escolar puede cambiar horarios.'); return; }
- horarioCambiado($(btn).closest('.ori-hor').find('.hor-ent')[0], true);
+ horarioCambiado($(btn).closest('.ori-hor').find('.hor-ent')[0], 'ahora');
 }
 /* Borra solo la hora de entrada y de cierre del grupo (el orientador(a) se conserva). */
 function quitarHorarioGrupo(k) {
@@ -4206,16 +4218,18 @@ function subirPlantillaOficial(lado) {
    _ignorarPlantillasHasta = Date.now() + 2500;   // el aviso de cambio de esta misma subida no hace falta: ya se ve en este equipo
    turnos.forEach(t => { origenPlantilla[t + '-' + lado] = 'servidor'; });
    actualizarBotonesPlantilla();
+   alert('¡Listo! La plantilla ' + turnos.join(' y ') + ' (' + lado + ') ya se actualizó. Las credenciales de ' + (turnos.length > 1 ? 'los dos turnos' : 'ese turno') + ' se hacen con este diseño.');
    caja.removeClass('text-muted text-danger').addClass('text-success')
     .text('¡Listo! La plantilla ' + turnos.join(' y ') + ' (' + lado + ') ya se actualizó. Las credenciales de ' + (turnos.length > 1 ? 'los dos turnos' : 'ese turno') + ' se hacen con este diseño.');
   }, e => {
+   alert('La plantilla se cambió solo en este navegador; el servidor no la guardó (' + (e && e.message ? e.message : e) + '). Intenta de nuevo.');
    caja.removeClass('text-muted text-success').addClass('text-danger')
     .text('La plantilla se cambió solo en este navegador; el servidor no la guardó (' + (e && e.message ? e.message : e) + '). Intenta de nuevo.');
   });
  }).catch(e => {
   const msg = e && e.message ? e.message : e;
   caja.removeClass('text-muted text-success').addClass('text-danger').text(e && e.esValidacion ? msg : 'No se pudo leer ese archivo: ' + msg);
-  if (e && e.esValidacion) alert(msg);
+  alert(e && e.esValidacion ? msg : 'No se pudo leer ese archivo: ' + msg);
  }).then(() => $('#input-plantilla-oficial-' + lado).val(''));
 }
 function restaurarPlantillaOficial() {
@@ -4229,6 +4243,7 @@ function restaurarPlantillaOficial() {
  _ignorarPlantillasHasta = Date.now() + 2500;   // este equipo ya se actualiza solo: no hace falta el aviso de su propio cambio
  Promise.all(lados.map(l => fetch('/api/sica/plantilla-oficial/' + t + '/' + l, {method:'DELETE', headers: cab}).catch(() => {})))
   .then(() => { plantillasDefault[t] = {frente: null, reverso: null}; cargarPlantillasDefault(true); });
+ alert('Se restauró la plantilla original del turno ' + t + '.');
  $('#resumen-plantilla-oficial').removeClass('text-danger').addClass('text-success').text('Se restauró la plantilla original del turno ' + t);
 }
 /* Elimina PARA SIEMPRE la plantilla anterior (el Word original del servidor) del turno elegido.
@@ -4258,6 +4273,7 @@ function eliminarPlantillaAnterior() {
   res.forEach((r, i) => { if (r.ok) existeOriginal[ARCHIVOS_PLANTILLA[t][lados[i]]] = false; });
   actualizarBotonesPlantilla();
   revisarOriginales();
+  alert(mal.length ? mal.map(r => r.mensaje).filter((v, i, a) => a.indexOf(v) === i).join(' ') : 'Listo: la plantilla anterior del turno ' + t + ' se eliminó para siempre. Sigue en uso la plantilla nueva.');
   if (mal.length) caja.removeClass('text-muted text-success').addClass('text-danger').text(mal.map(r => r.mensaje).filter((v, i, a) => a.indexOf(v) === i).join(' '));
   else caja.removeClass('text-muted text-danger').addClass('text-success').text('Listo: la plantilla anterior del turno ' + t + ' se eliminó para siempre. Sigue en uso la plantilla nueva.');
  });
