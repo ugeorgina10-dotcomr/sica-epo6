@@ -35,11 +35,6 @@ Copia el resultado (empieza con `base64:`) y pégalo en `APP_KEY`.
 Al encender, el sistema crea solo las tablas y las cuentas que falten. No tienes que hacer nada más.
 Entra a tu dirección de Render con la cuenta de Control Escolar (contraseña inicial `prepa06`) y cámbiala de inmediato.
 
-## Velocidad (ya viene configurado en el `Dockerfile`)
-- `CACHE_STORE=file`: la caché va en archivos del servidor y no en la base de datos (evita decenas de viajes a internet por cada inicio de sesión y consulta).
-- `DB_PERSISTENT=true`: la conexión a Postgres se reutiliza entre visitas en lugar de abrir una nueva cada vez.
-- Al encender se cachean configuración, rutas y eventos, y PHP usa JIT. No tienes que hacer nada; si algo fallara puedes volver a lo anterior con `CACHE_STORE=database` o `DB_PERSISTENT=false` en Environment.
-
 ## Cosas que conviene saber
 - **Plan gratis:** el sitio se "duerme" si nadie lo usa y tarda cerca de un minuto en despertar. Ábrelo un poco antes de la entrada.
 - **Base de datos gratis:** se borra a los 30 días si no pasas a un plan de pago. Para uso real de la escuela, usa un plan de pago.

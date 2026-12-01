@@ -14,10 +14,7 @@ return [
     |
     */
 
-    // Por defecto en ARCHIVOS del propio servidor (lectura en microsegundos). Con 'database' cada lectura de caché
-    // (estado, avisos, límites de intentos...) era un viaje a la base de datos en la nube. El sistema ya usa archivos locales
-    // para el «pulso», así que corre en un solo servidor y la caché en archivos es segura.
-    'default' => env('CACHE_STORE', 'file'),
+    'default' => env('CACHE_STORE', 'database'),
 
     /*
     |--------------------------------------------------------------------------

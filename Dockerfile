@@ -13,8 +13,6 @@ RUN { \
       echo 'opcache.interned_strings_buffer=16'; \
       echo 'opcache.enable_cli=1'; \
       echo 'opcache.validate_timestamps=0'; \
-      echo 'opcache.jit=tracing'; \
-      echo 'opcache.jit_buffer_size=32M'; \
     } > /usr/local/etc/php/conf.d/opcache-sica.ini
 
 # --- Permitir subir archivos grandes ---
@@ -64,13 +62,6 @@ RUN { \
     } > /etc/apache2/conf-available/sica-rendimiento.conf \
     && a2enconf sica-rendimiento
 
-# --- Caché y base de datos más rápidas en la nube ---
-# La caché va en archivos del servidor (antes caía a la base de datos: cada lectura era un viaje a internet).
-# La conexión a la base de datos se mantiene abierta entre visitas (abrir una nueva en la nube tarda decenas de milisegundos cada vez).
-# Si lo necesitas, puedes cambiar estos valores en las variables de Render (CACHE_STORE, DB_PERSISTENT).
-ENV CACHE_STORE=file
-ENV DB_PERSISTENT=true
-
 # Indica que el sitio se muestra desde la carpeta "public"
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
@@ -80,11 +71,11 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /var/www/html
 COPY . .
-RUN composer install --no-dev --optimize-autoloader --classmap-authoritative \
+RUN composer install --no-dev --optimize-autoloader \
     && (php artisan view:cache || true) \
     && chown -R www-data:www-data storage bootstrap/cache
 
 EXPOSE 80
 # Al encender el servidor: prepara todo, crea las tablas y las cuentas que falten, y abre el sistema
 # (las vistas ya se prepararon al construir; aquí solo lo que depende de las variables de Render)
-CMD ["sh", "-c", "php artisan config:cache && php artisan route:cache && php artisan event:cache && php artisan migrate --force && php artisan sica:crear-usuarios && chown -R www-data:www-data storage bootstrap/cache && exec apache2-foreground"]
+CMD ["sh", "-c", "php artisan config:cache && php artisan migrate --force && php artisan sica:crear-usuarios && chown -R www-data:www-data storage bootstrap/cache && exec apache2-foreground"]
