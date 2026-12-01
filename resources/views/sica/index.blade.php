@@ -3126,7 +3126,7 @@ function iniciarScanner(el, modoFn) {
  const nativo = typeof window.BarcodeDetector !== 'undefined';
  const resolucion = nativo ? {width:{ideal:1920}, height:{ideal:1080}} : {width:{ideal:1280}, height:{ideal:720}};
  const mejorarImagen = () => { try { s.applyVideoConstraints(Object.assign({advanced:[{focusMode:'continuous'}]}, resolucion)).catch(() => {}); } catch (e) {} setTimeout(precalentarIndiceQr, 0); };
- const probar = (intentos, i) => s.start(intentos[i], cfg, alLeer).then(() => { mejorarImagen(); mensajePrevioEscaneo(el, 'Cámara lista: acerca el código QR de la credencial.'); }).catch(e => (i + 1 < intentos.length) ? probar(intentos, i + 1) : fallo(e));
+ const probar = (intentos, i) => s.start(intentos[i], cfg, alLeer).then(() => { mejorarImagen(); iniciarLectorMultiple(el, s, alLeer); mensajePrevioEscaneo(el, 'Cámara lista: acerca el código QR de la credencial.'); }).catch(e => (i + 1 < intentos.length) ? probar(intentos, i + 1) : fallo(e));
  if (!ES_MOVIL) { probar([{facingMode:'user'}], 0); return; } // Computadora: cámara frontal
  // Teléfono/tablet: SIEMPRE trasera. Se busca en la lista real de cámaras la que se llame back/rear/trasera...
  const reTrasera = /back|rear|trasera|posterior|traseira|environment|arri[eè]re/i, reExtra = /ultra|wide|tele|macro|depth|front|frontal|delantera/i;
@@ -3138,6 +3138,25 @@ function iniciarScanner(el, modoFn) {
  const intentos = ids.concat([{facingMode:{exact:'environment'}}, {facingMode:'environment'}]); // nunca se cae a la frontal
  return probar(intentos, 0);
  });
+}
+/* VARIAS CREDENCIALES A LA VEZ: el lector de la cámara (html5-qrcode) entrega UN solo código por imagen, siempre el mismo si hay dos a la vista;
+   el segundo nunca llegaba hasta quitar el primero. Con el lector del propio navegador (BarcodeDetector: Chrome en Android, Mac, Edge...) se revisa
+   además cada imagen buscando TODOS los QR que se vean y cada uno se registra por separado (misma ruta y misma protección contra lecturas repetidas).
+   Donde el navegador no trae ese lector (iPhone, Firefox) sigue como antes: una credencial por imagen, que a 30 imágenes por segundo permite pasarlas una tras otra. */
+function iniciarLectorMultiple(el, s, alLeer) {
+ if (typeof window.BarcodeDetector === 'undefined') return;
+ let det; try { det = new window.BarcodeDetector({formats: ['qr_code']}); } catch (e) { return; }
+ let ocupado = false;
+ const lazo = () => {
+  if (scanners[el] !== s) return;   // la cámara se apagó (o se abrió otra): este lazo termina solo
+  const video = document.querySelector('#' + el + ' video');
+  if (!video || video.readyState < 2 || ocupado || document.hidden) { setTimeout(lazo, 150); return; }
+  ocupado = true;
+  det.detect(video).then(codigos => { (codigos || []).forEach(c => { if (c && c.rawValue) alLeer(c.rawValue); }); })
+   .catch(() => {})
+   .then(() => { ocupado = false; setTimeout(lazo, 90); });
+ };
+ setTimeout(lazo, 400);
 }
 /* CAMBIO: el orientador elige si la cámara registra Entrada o Salida. Funciona con cualquier alumno,
  sin importar si es de su grupo (el registro busca por CURP en toda la base). */
@@ -3174,7 +3193,7 @@ function mensajePrevioEscaneo(el, txt) {
 }
 /* Cada lectura es una tarjeta propia en la lista de resultados (la más reciente arriba): se pueden pasar varias credenciales seguidas
    sin esperar y ninguna se pisa. Devuelve una promesa con el resultado (o null si era la misma credencial leída otra vez). */
-const MAX_RESULTADOS = 6;
+const MAX_RESULTADOS = 30;   // al pasar muchas credenciales seguidas (o varias juntas) ninguna se pierde de la lista; la más reciente va arriba
 function nuevaTarjetaResultado(el, txt) {
  const caja = $('#res-' + el).removeClass('text-success text-danger');   // el color va en cada tarjeta
  caja.contents().filter(function () { return this.nodeType === 3; }).remove();   // quita el mensaje de "Cámara lista"
