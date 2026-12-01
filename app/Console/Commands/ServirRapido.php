@@ -28,8 +28,7 @@ class ServirRapido extends ServeCommand
         'opcache.max_accelerated_files=10000',
         'realpath_cache_size=4096K',
         'realpath_cache_ttl=600',
-        'opcache.jit=tracing',
-        'opcache.jit_buffer_size=32M',
+        'opcache.jit=off',   // el JIT puede cerrar el servidor de PHP de golpe en Windows: sin él no se pierde velocidad perceptible
         'pcre.jit=1',
         'opcache.interned_strings_buffer=16',
         'xdebug.mode=off',

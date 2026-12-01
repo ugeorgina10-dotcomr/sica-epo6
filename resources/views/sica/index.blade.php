@@ -1968,8 +1968,23 @@ function verOcultarClave() {
  campo.focus();
 }
 let _entrando = false;
+/* Límite de intentos: al llegar a 5 fallos el botón queda bloqueado con una cuenta regresiva (no se pueden gastar más intentos mientras tanto) */
+let _esperaLoginHasta = 0, _esperaLoginTimer = null;
+function iniciarEsperaLogin(segundos) {
+ _esperaLoginHasta = Date.now() + Math.max(1, segundos | 0) * 1000;
+ clearInterval(_esperaLoginTimer);
+ const btn = $('#btn-ingresar');
+ const pintar = () => {
+  const falta = Math.ceil((_esperaLoginHasta - Date.now()) / 1000);
+  if (falta <= 0) { clearInterval(_esperaLoginTimer); _esperaLoginTimer = null; _esperaLoginHasta = 0; if (!_entrando) btn.prop('disabled', false).text('Ingresar al Sistema'); return; }
+  btn.prop('disabled', true).text('Espera ' + falta + ' s para reintentar');
+ };
+ pintar();
+ _esperaLoginTimer = setInterval(pintar, 250);
+}
 function intentarEntrar(reintento) {
  if (_entrando) return;   // un solo intento a la vez (Enter + clic mandaban dos y el segundo gastaba otro intento)
+ if (Date.now() < _esperaLoginHasta) return;   // límite de intentos: todavía no se puede volver a intentar
  const rol = $('#rol-select').val();
  const clave = $('#input-clave').val();
  if (!clave) { alert('Escribe tu contraseña.'); return; }
@@ -1984,12 +1999,13 @@ function intentarEntrar(reintento) {
  // Respuesta inmediata al pulsar: se ve "Entrando..." al instante (revisar la contraseña tarda una fracción de segundo)
  _entrando = true;
  const btnIngresar = $('#btn-ingresar').prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Entrando...');
- const listo = () => { _entrando = false; btnIngresar.prop('disabled', false).text('Ingresar al Sistema'); };
+ const listo = () => { _entrando = false; if (Date.now() < _esperaLoginHasta) return; btnIngresar.prop('disabled', false).text('Ingresar al Sistema'); };
  fetchT('/auth/login', {
  method: 'POST',
  headers: {'Content-Type':'application/json', 'Accept':'application/json', 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || ''},
  body: JSON.stringify({email: ($('#input-correo').val() || '').trim() || correosRoles[rol] || '', password: clave, orientador: orientadorActivo ? orientadorActivo.nombre : null})
  }, 20000)
+ .catch(e => { const x = new Error('sin-red'); x.red = true; throw x; })   // solo un fallo de conexión real llega a ser "sin conexión"
  .then(r => r.json().catch(() => ({})).then(d => ({status: r.status, ...d})))
  .then(d => {
  listo();
@@ -1999,6 +2015,7 @@ function intentarEntrar(reintento) {
  if (!d.ok) {
  orientadorActivo = null;
  if (d.bloqueada) { $('#input-clave').val(''); abrirModalCuenta('bloqueada', d.mensaje); return; }
+ if (d.status === 429) { $('#input-clave').val(''); iniciarEsperaLogin(d.segundos || 30); }   // límite de intentos: botón bloqueado con cuenta regresiva
  alert(d.mensaje || 'No se pudo iniciar sesión.');
  return;
  }
@@ -2020,10 +2037,17 @@ function intentarEntrar(reintento) {
  btnIngresar.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Entrando...');
  entrarAlSistema(false).then(listo, listo);
  })
- .catch(() => {
+ .catch(err => {
  listo();
  orientadorActivo = null;
- alert('No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.');
+ // Un error del propio código de la página ya no se muestra como "sin conexión" (confundía): se avisa distinto
+ if (!err || !err.red) { try { console.error(err); } catch (e) {} alert('Ocurrió un error al entrar. Recarga la página con Ctrl+F5 e inténtalo de nuevo.'); return; }
+ // Fallo de conexión: se revisa si el servidor de SICA sigue encendido para decir qué hacer (la página puede abrirse desde la copia guardada aunque el servidor esté apagado)
+ fetchT('/pulso.php?t=' + Date.now(), {cache: 'no-store'}, 3000).then(() => true, () => false).then(vivo => {
+  alert(vivo
+   ? 'El servidor tardó demasiado en responder. Espera unos segundos e inténtalo de nuevo.'
+   : 'El servidor de SICA está apagado o se cerró. Abre de nuevo iniciar.bat (deja su ventana negra abierta), recarga esta página con Ctrl+F5 e inténtalo otra vez.');
+ });
  });
 }
 function mostrarSeccion(id) {

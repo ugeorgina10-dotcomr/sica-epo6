@@ -46,3 +46,14 @@ También puedes reemplazar los archivos de `public/plantillas`; esos se usan mie
 - El nombre va debajo de su etiqueta; CURP, grado, grupo y turno van al frente (a la derecha de su etiqueta). Para que la letra salga lo más grande posible, deja espacio libre entre "GRADO:" y "GRUPO:" y no pongas el cuadro del QR junto a la CURP.
 - El PDF de credenciales se descarga en tamaño Carta u Oficio, con las credenciales a tamaño real.
 - Si el diseño usa elementos muy especiales (efectos, WordArt, formas rotadas) puede que no se dibujen igual: revisa la vista previa.
+
+## Límite de intentos al iniciar sesión
+Se permiten **5 intentos fallidos por minuto** (por correo y equipo). Los primeros 4 fallos avisan cuántos intentos quedan; en el 5.º sale
+el aviso de límite y el botón «Ingresar» queda bloqueado con una cuenta regresiva (ni con la contraseña correcta se entra mientras dura la espera).
+Entrar bien reinicia la cuenta. En el rol **Orientador** cada nombre cuenta sus intentos por separado: los fallos de un orientador no bloquean a los demás
+(aunque compartan el mismo correo y la misma red). Las cuentas bloqueadas por «olvidé mi contraseña» no gastan intentos.
+
+## Si sale «No se pudo conectar con el servidor»
+La página puede abrirse aunque el servidor esté apagado (el modo sin internet guarda una copia), pero al iniciar sesión necesita el servidor.
+Revisa que la ventana negra de `iniciar.bat` (o de `php artisan serve`) siga abierta y sin errores; si se cerró, ábrela de nuevo y recarga con Ctrl+F5.
+Ahora el aviso distingue entre «servidor apagado» y «tardó demasiado en responder». Se quitó el JIT de PHP (`opcache.jit`) de los arranques porque en Windows puede cerrar el servidor de golpe.
