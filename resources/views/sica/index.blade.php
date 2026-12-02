@@ -933,7 +933,7 @@ window.SICA_ESTADO = @json($estado ?? null);   // solo con sesión iniciada: lis
  * Solo sirve para elegir la sesión: los permisos reales los decide siempre el servidor. */
 const ROLES_SICA = ['control', 'orientador', 'director', 'subdirector'];
 let ROL_SESION = (function () { try { const r = new URLSearchParams(location.search).get('rol'); return ROLES_SICA.indexOf(r) > -1 ? r : null; } catch (e) { return null; } })();
-const SUF_ROL = ROL_SESION ? '_' + ROL_SESION : '';   // se fija al abrir la página: al iniciar sesión la página se recarga con el rol en la URL
+let SUF_ROL = ROL_SESION ? '_' + ROL_SESION : '';   // al abrir la página sale de la URL; al iniciar o cerrar sesión se cambia con fijarClavesDeRol()
 (function () {
  const fetchOriginal = window.fetch.bind(window);
  window.fetch = function (url, opciones) {
@@ -948,7 +948,7 @@ const SUF_ROL = ROL_SESION ? '_' + ROL_SESION : '';   // se fija al abrir la pá
   return fetchOriginal(url, opciones);
  };
 })();
-const LS = 'sica_epo6_v4' + SUF_ROL;
+let LS = 'sica_epo6_v4' + SUF_ROL;
 const TITULO_BASE = document.title;
 /*
  * Limpieza única de los datos guardados en el navegador.
@@ -1090,7 +1090,7 @@ function guardarPaginaOffline() {
   navigator.serviceWorker.ready.then(reg => { if (reg.active) reg.active.postMessage({tipo: 'guardar-pagina', rol: ROL_SESION}); }).catch(() => {});
  } catch (e) {}
 }
-const PEND_TODO = 'sica_epo6_pend_todo' + SUF_ROL;   // marca: hay cambios guardados solo en este equipo (se hicieron sin internet)
+let PEND_TODO = 'sica_epo6_pend_todo' + SUF_ROL;   // marca: hay cambios guardados solo en este equipo (se hicieron sin internet)
 /*
  * ---- Guardado de todo (alumnos, asistencias, horarios) ----
  * Antes se reenviaba TODA la base (todos los alumnos con todo su historial) en cada cambio: con listas grandes el envío
@@ -2066,15 +2066,17 @@ function intentarEntrar(reintento) {
  alert('Esa cuenta no corresponde al rol seleccionado.');
  return;
  }
+ // Esta pestaña queda con SU rol: lo que guarda en el navegador va aparte del de los otros roles y la dirección (/?rol=...) hace que F5 vuelva a este rol
+ fijarClavesDeRol();
+ try { history.replaceState(null, '', '/?rol=' + encodeURIComponent(rol)); } catch (e) {}
+ aplicarPrecarga(d);   // estado completo + contraseñas (Control Escolar) llegan con el inicio de sesión
  if (orientadorActivo) localStorage.setItem('sica_orientador', orientadorActivo.id);   // para recordar quién eres si recargas la página
  $('#input-clave').val('').attr('type','password');
  $('#ojo-abierto').removeClass('d-none'); $('#ojo-cerrado').addClass('d-none');
- // La pestaña se abre de nuevo con el rol en la dirección (/?rol=control): así todo lo que guarda esta pestaña queda separado
- // del de los otros roles, y recargar (F5) vuelve al mismo rol. Se mantiene "Entrando..." hasta que cargue.
- try { sessionStorage.setItem('sica_guardar_offline', '1'); } catch (e) {}
+ // Se mantiene "Entrando..." hasta que el panel esté 100% listo (datos, plantillas y librerías ya cargadas)
  _entrando = true;
  btnIngresar.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Entrando...');
- location.replace('/?rol=' + encodeURIComponent(rol));
+ entrarAlSistema(false).then(listo, listo);
  })
  .catch(err => {
  listo();
@@ -2174,6 +2176,7 @@ function cerrarSesion() {
  .then(() => cargarOrientadoresLogin());
  // El cierre ya salió con el encabezado de este rol: desde aquí esta pestaña vuelve a ser "sin rol" (pantalla de inicio)
  ROL_SESION = null;
+ fijarClavesDeRol();
  try { history.replaceState(null, '', '/'); } catch (e) {}
  try { document.title = TITULO_BASE; } catch (e) {}
  mostrarSeccion('vista-inicio');
@@ -2991,10 +2994,18 @@ function confirmarOlvido(reintento) {
  Cada escaneo se guarda primero en este equipo y se envía al servidor en cuanto hay conexión.
  Un escaneo solo sale de la cola cuando el servidor confirma que lo guardó: si no hay internet
  se queda esperando (aunque se cierre la página o el navegador) y se reintenta solo. */
-const LS_COLA = 'sica_epo6_cola_v1' + SUF_ROL;
+let LS_COLA = 'sica_epo6_cola_v1' + SUF_ROL;
 let colaEscaneos = [];
 try { colaEscaneos = JSON.parse(localStorage.getItem(LS_COLA) || '[]'); } catch (e) { colaEscaneos = []; }
 if (!Array.isArray(colaEscaneos)) colaEscaneos = [];
+/* Pasa lo que guarda esta pestaña (datos, pendientes, cola de escaneos) a los nombres del rol activo (o a los base si no hay rol) SIN recargar la página:
+   así iniciar sesión es una sola carga, como antes de las sesiones por rol. */
+function fijarClavesDeRol() {
+ SUF_ROL = ROL_SESION ? '_' + ROL_SESION : '';
+ LS = 'sica_epo6_v4' + SUF_ROL; PEND_TODO = 'sica_epo6_pend_todo' + SUF_ROL; LS_COLA = 'sica_epo6_cola_v1' + SUF_ROL;
+ try { colaEscaneos = JSON.parse(localStorage.getItem(LS_COLA) || '[]'); } catch (e) { colaEscaneos = []; }
+ if (!Array.isArray(colaEscaneos)) colaEscaneos = [];
+}
 let _vaciandoCola = false;
 let _errCola = '';   // por qué no se están enviando los escaneos pendientes (se muestra en la barra de abajo)
 function guardarCola() {
@@ -4634,20 +4645,19 @@ function entrarAlSistema(restaurando) {
  const conCopia = $('#rol-select').val() === 'control' && ['frente', 'reverso'].every(l => leerPrevCache(turnoCred, l));   // las vistas previas ya están guardadas: se pintan al instante
  const todo = Promise.all([datosListos, window.SICA_DOCX_LISTO || null, conCopia ? null : plantillas, libs]).catch(() => {});
  if (restaurando) pantallaCarga(true);   // al recargar la página con la sesión abierta no se ve el login mientras tanto
- return Promise.race([todo, new Promise(r => setTimeout(r, 5000))]).then(() => {
+ // ARRANQUE RÁPIDO: el panel se abre en cuanto están los datos (al recargar ya vienen dentro de la página: es inmediato). Las librerías, las plantillas de Word
+ // y las gráficas se terminan detrás y se dibujan solas cuando llegan (el escáner y la credencial esperan lo suyo por su cuenta). Tope de 3 s si los datos tardan.
+ return Promise.race([datosListos.catch(() => {}), new Promise(r => setTimeout(r, 3000))]).then(() => {
   abrir();
   prepararPanelesOcultos(true);   // estadísticas, gráfica y vista previa de plantillas ya dibujadas antes de mostrar nada
   pantallaCarga(false);
-  // Si el tope de 10 s se cumplió antes de que llegara todo, lo que falte se completa solo cuando llegue
+  // Lo que no estaba listo al abrir (plantillas, escáner, gráficas) se completa solo cuando llegue
   todo.then(() => { if (rolActivo) prepararPanelesOcultos(true); });
   if (window.SICA_LIBS_LISTAS) window.SICA_LIBS_LISTAS.then(() => { if (rolActivo) { renderStats(); prepararPanelesOcultos(true); } });
   // Se actualiza con el servidor en segundo plano (primera consulta: "sin cambios" (304) si el estado ya venía en el inicio de sesión)
   cargarDesdeServidor();
   // Al recargar, el modo sin internet ya guardó la página con la sesión: no hace falta pedirla otra vez (era una petición de más)
-  // (tras iniciar sesión la página se recarga con el rol en la dirección: esa primera carga también guarda la copia)
-  let recienEntro = false;
-  try { recienEntro = sessionStorage.getItem('sica_guardar_offline') === '1'; sessionStorage.removeItem('sica_guardar_offline'); } catch (e) {}
-  if (!restaurando || recienEntro) setTimeout(guardarPaginaOffline, 4000);   // al iniciar sesión sí: así se puede abrir sin internet
+  if (!restaurando) setTimeout(guardarPaginaOffline, 4000);   // al iniciar sesión sí: así se puede abrir sin internet
  });
 }
 /* Pantalla de "Cargando…" a todo lo ancho (solo al recargar con la sesión abierta; al iniciar sesión basta el botón "Entrando...") */
