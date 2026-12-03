@@ -770,6 +770,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <option value="semana">Semana</option>
  <option value="mes">Mes</option>
  </select>
+ <input type="date" id="calendario-stats" class="form-control form-control-sm" style="width:auto" title="Fecha a consultar (se toma su mes o su semana)" onchange="renderStats()">
  <button onclick="descargarGraficas('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Excel</button>
  <button onclick="descargarGraficas('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">PDF</button>
  </div>
@@ -3822,9 +3823,10 @@ function descargarReporte(formato) {
  descargar(nombreArchivo, filas, formato, lineasTitulo);
 }
 /* ============ CONTROL ESCOLAR: ESTADÍSTICAS Y GRÁFICA ============ */
+function refStats() { return $('#calendario-stats').val() || hoy(); }
 function statsGrados(periodo) {
  periodo = periodo || 'hoy';
- const dias = diasDePeriodo(periodo);
+ const dias = diasDePeriodo(periodo, refStats());
  return [1,2,3].map(g => {
  const l = db.alumnos.filter(a => a.grado === g);
  let as = 0, re = 0, rs = 0;
@@ -3838,7 +3840,7 @@ function statsGrados(periodo) {
  (los del vespertino solo aparecen si ya tienen alumnos). */
 function statsPorGrupo(grado, periodo) {
  periodo = periodo || 'hoy';
- const dias = diasDePeriodo(periodo), res = [];
+ const dias = diasDePeriodo(periodo, refStats()), res = [];
  ['Matutino','Vespertino'].forEach(turno => [1,2,3,4].forEach(grupo => {
  const l = db.alumnos.filter(a => a.grado === grado && a.grupo === grupo && a.turno === turno);
  if (!l.length && turno === 'Vespertino') return;
@@ -3852,7 +3854,7 @@ function statsPorGrupo(grado, periodo) {
 }
 function renderStats() {
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
- $('#subtitulo-periodo-stats').text('Estadísticas de asistencia - ' + tituloPeriodo(periodo));
+ $('#subtitulo-periodo-stats').text('Estadísticas de asistencia - ' + tituloPeriodo(periodo, refStats()));
  const s = statsGrados(periodo), sum = k => s.reduce((t, x) => t + x[k], 0), tot = sum('Alumnos');
  $('#st-total').text(tot);
  $('#st-asis').text(sum('Asistencias') + ' (' + (tot ? Math.round(sum('Asistencias')*100/tot) : 0) + '%)');
@@ -3883,7 +3885,7 @@ function dibujarGraficaAsistencias(s) {
  {label:'Retardo entrada', data: s.map(x => x['Retardo entrada']), backgroundColor:'#dc3545'},
  {label:'Retardo salida', data: s.map(x => x['Retardo salida']), backgroundColor:'#a71d2a'}
  ]};
- const titulo = 'Estadísticas de asistencia - ' + tituloPeriodo($('#sel-periodo-stats').val() || 'hoy');
+ const titulo = 'Estadísticas de asistencia - ' + tituloPeriodo($('#sel-periodo-stats').val() || 'hoy', refStats());
  if (!libsOk('Chart')) return;
  if (chartAsistencias) { chartAsistencias.data = data; chartAsistencias.options.plugins.title.text = titulo; chartAsistencias.update(); return; }
  chartAsistencias = new Chart(ctx, { type: 'bar', data: data, options: {
@@ -3956,7 +3958,7 @@ async function descargarGraficas(formato) {
  if (gradoSeleccionado) { if (formato === 'PDF') descargarComparativaGradoPDF(gradoSeleccionado); else await descargarComparativaGradoExcel(gradoSeleccionado); return; }
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
  const s = statsGrados(periodo);
- const tp = tituloPeriodo(periodo);
+ const tp = tituloPeriodo(periodo, refStats());
  if (formato === 'Excel') {
  if (!libsOk('Chart')) return;
  const filas = s.map(x => ({Grado:x.Grado, Alumnos:x.Alumnos, Asistencias:x.Asistencias, '% Asistencias':x['% Asistencias'], 'Retardo entrada':x['Retardo entrada'], '% Retardo entrada':x['% Retardo entrada'], 'Retardo salida':x['Retardo salida'], '% Retardo salida':x['% Retardo salida']}));
@@ -3988,7 +3990,7 @@ function descargarComparativaGradoPDF(grado) {
  if (!libsOk('Chart')) return;
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
  const datos = statsPorGrupo(grado, periodo);
- const tp = tituloPeriodo(periodo);
+ const tp = tituloPeriodo(periodo, refStats());
  if (!libsOk('jspdf')) return;
  const d = new window.jspdf.jsPDF();
  d.setFontSize(14); d.text('Comparativa de asistencia - ' + nomGrado[grado] + ' grado - ' + tp, 14, 15);
@@ -4009,7 +4011,7 @@ function descargarComparativaGradoPDF(grado) {
 async function descargarComparativaGradoExcel(grado) {
  if (!libsOk('Chart')) return;
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
- const tp = tituloPeriodo(periodo);
+ const tp = tituloPeriodo(periodo, refStats());
  const datos = statsPorGrupo(grado, periodo);
  const filas = filasComparativaGrado(grado, datos);
  const imagenes = datos.map(g => imagenDeGrafica(cfgGraficaGrupo(grado, g), 700, 380));
@@ -4805,6 +4807,7 @@ $(function () {
  if (window.SICA_SESION) aplicarPrecarga({estado: window.SICA_ESTADO, claves: window.SICA_CLAVES});   // estado + contraseñas ya vienen en la página
  actualizarCredenciales();
  $('#calendario-orientador').val(hoy());
+ $('#calendario-stats').val(hoy());
  if (window.SICA_SESION) restaurarSesion(window.SICA_SESION);   // solo pide datos al servidor si hay sesión (cero errores 401 al abrir)
  // Todos los equipos consultan al servidor (computadoras cada 3 s, teléfonos cada 5 s) para ver los mismos datos;
  // se pausa si la pestaña está oculta para no gastar datos ni servidor
