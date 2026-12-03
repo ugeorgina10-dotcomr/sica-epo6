@@ -739,7 +739,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div id="bloque-tabla-orientador">
 <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2 cab-centrable">
  <h6 class="fw-bold m-0" id="titulo-tabla-orientador">Turno Matutino</h6>
- <div class="d-flex gap-2 flex-wrap grupo-botones botones-descarga">
+ <div class="d-flex gap-2 flex-wrap grupo-botones botones-descarga w-auto ms-auto justify-content-end">
  <button onclick="descargarReporte('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar Excel</button>
  <button onclick="descargarReporte('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar PDF</button>
  </div>
@@ -763,7 +763,7 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <div class="p-4 bg-white rounded-4 border shadow-sm mb-4">
  <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2 cab-centrable">
  <h6 class="fw-bold m-0" style="color:#800020">Gráficas Comparativas y Estadísticas</h6>
- <div class="d-flex align-items-center gap-2 flex-wrap grupo-botones botones-descarga">
+ <div class="d-flex align-items-center gap-2 flex-wrap grupo-botones botones-descarga w-auto ms-auto justify-content-end">
  <select id="sel-periodo-stats" class="form-select form-select-sm" style="width:auto" onchange="renderStats()">
  <option value="hoy" selected>Hoy</option>
  <option value="semana">Semana</option>
