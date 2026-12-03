@@ -148,6 +148,7 @@ body.modo-movil #res-cam-orient{font-size:1.1rem;min-height:40px}
 /* En el teléfono el orientador también ve su grupo y la lista de alumnos (cámara arriba, lista abajo) */
 body.modo-movil #bloque-camara-orientador{margin-bottom:1rem !important}
 body.modo-movil #bloque-buscador-orientador .col-md-3,
+body.modo-movil #bloque-buscador-orientador .botones-descarga-reporte,
 body.modo-movil #bloque-tabla-orientador > div:first-child .d-flex.gap-2{display:none !important}
 body.modo-movil #bloque-tabla-orientador th:nth-child(1),body.modo-movil #bloque-tabla-orientador td:nth-child(1),
 body.modo-movil #bloque-tabla-orientador th:nth-child(3),body.modo-movil #bloque-tabla-orientador td:nth-child(3),
@@ -733,13 +734,15 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <option value="mes">Mes</option>
  </select>
  </div>
+ <div class="col-12 d-flex justify-content-end gap-2 flex-wrap botones-descarga-reporte">
+ <button onclick="descargarReporte('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar Excel</button>
+ <button onclick="descargarReporte('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar PDF</button>
+ </div>
  </div>
  <div id="bloque-tabla-orientador">
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 cab-centrable">
  <h6 class="fw-bold m-0" id="titulo-tabla-orientador">Turno Matutino</h6>
  <div class="d-flex gap-2 flex-wrap grupo-botones">
- <button onclick="descargarReporte('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar Excel</button>
- <button onclick="descargarReporte('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar PDF</button>
  <div class="w-100 small text-muted" id="nota-descarga-busqueda">Si escribes un nombre en el Buscador de Alumno, se descarga solo el historial de ese alumno.</div>
  </div>
  </div>
