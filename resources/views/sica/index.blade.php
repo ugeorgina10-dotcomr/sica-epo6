@@ -2459,6 +2459,25 @@ function desbloquearAudio() {
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, desbloquearAudio, {passive: true}));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && _audioCtx && _audioCtx.state !== 'running') desbloquearAudio(); });
+/* ---- Voz del lector: "Bienvenido" al registrar la entrada y "Hasta mañana" al registrar la salida.
+   Viernes, sábado y domingo la salida dice "Hasta el lunes". Usa la voz en español del propio navegador o teléfono (no hay archivo de audio). ---- */
+function fraseDeVoz(modo, fecha) {
+ if (modo === 'Entrada') return 'Bienvenido';
+ if (modo === 'Salida') { const d = (fecha || new Date()).getDay(); return (d === 5 || d === 6 || d === 0) ? 'Hasta el lunes' : 'Hasta mañana'; }
+ return '';
+}
+function decirVoz(texto) {
+ try {
+  if (!texto || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+  const ss = window.speechSynthesis, u = new SpeechSynthesisUtterance(texto), voces = ss.getVoices ? ss.getVoices() : [];
+  const voz = voces.find(v => /^es[-_]MX/i.test(v.lang)) || voces.find(v => /^es/i.test(v.lang));
+  if (voz) u.voice = voz;
+  u.lang = voz ? voz.lang : 'es-MX'; u.rate = 1; u.volume = 1;
+  if (ss.pending) ss.cancel();   // si se juntaron varias credenciales, no se forma una fila de avisos atrasados
+  ss.speak(u);
+ } catch (e) {}
+}
+try { if ('speechSynthesis' in window) { window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener('voiceschanged', () => window.speechSynthesis.getVoices()); } } catch (e) {}
 /* Tono del lector (pistola USB / teclado): corto y agudo = registrado; dos graves = error. Si el audio aún se estaba despertando, suena en cuanto despierta (antes se perdía). */
 function tonoEscaneo(ok) {
  const tocar = () => {
@@ -3220,6 +3239,7 @@ function nuevaTarjetaResultado(el, txt) {
 function pintarTarjetaResultado(it, r) {
  // Verde = registrado. Rojo = error o, ya con entrada y salida, retardo (los minutos van dentro del mismo mensaje).
  it.removeClass('res-pend res-ok res-ret res-err').addClass(!r.ok ? 'res-err' : (r.retardo ? 'res-ret' : 'res-ok')).text(r.msg);
+ if (r.ok && r.modo) decirVoz(fraseDeVoz(r.modo));   // "Bienvenido" / "Hasta mañana" / "Hasta el lunes"
  if (navigator.vibrate) navigator.vibrate(r.ok ? (r.retardo ? [120,70,120] : 150) : [100,60,100]);
 }
 const ultimosQR = new Map();   // credencial -> hora de la última lectura (cada credencial se vigila por separado: A, B, A no se confunden)
@@ -3296,7 +3316,7 @@ function aplicarRegistro(a, modo, sinEntradaOk) {
   minSal = Math.max(0, toMin(r.salida) - lim.fin);
   if (r.entrada) minEnt = Math.max(0, toMin(r.entrada) - lim.retardo);
  }
- return {ok:true, retardo: textoRetardoFinal(minEnt, minSal), msg:detalleRegistro(modo, a, horaAhora(), '') + parRetardoFinal(minEnt, minSal) +
+ return {ok:true, modo: modo, retardo: textoRetardoFinal(minEnt, minSal), msg:detalleRegistro(modo, a, horaAhora(), '') + parRetardoFinal(minEnt, minSal) +
   (navigator.onLine === false ? ' · guardada sin internet, se enviará al reconectar' : '')};
 }
 /*
@@ -3339,7 +3359,7 @@ function registrarDesconocido(curp, modo) {
    // El servidor avisa si ya pasó la tolerancia del grupo (de entrada o de salida)
    // El servidor solo manda retardo cuando es la salida (ya con entrada y salida): retardo_entrada + retardo
    const mEnt = d.retardo_entrada ? Number(d.retardo_entrada.minutos) || 0 : 0, mSal = d.retardo ? Number(d.retardo.minutos) || 0 : 0;
-   return {ok:true, retardo: textoRetardoFinal(mEnt, mSal), msg:detalleRegistro(d.modo || modo, al, d.hora || horaAhora(), '') + parRetardoFinal(mEnt, mSal)};
+   return {ok:true, modo: d.modo || modo, retardo: textoRetardoFinal(mEnt, mSal), msg:detalleRegistro(d.modo || modo, al, d.hora || horaAhora(), '') + parRetardoFinal(mEnt, mSal)};
   }
   if (r.status === 404) return {ok:false, msg:'QR no reconocido: ' + curp};
   if (r.status === 409) return {ok:false, msg:(d && d.mensaje) || 'Ya estaba registrado.'};
