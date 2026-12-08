@@ -79,25 +79,6 @@
             }
         }
 
-        // Voz: "Bienvenido" al registrar la entrada; "Hasta mañana" al registrar la salida (viernes, sábado y domingo: "Hasta el lunes")
-        function fraseDeVoz(modo) {
-            if (modo === 'Entrada') return 'Bienvenido';
-            if (modo === 'Salida') { const d = new Date().getDay(); return (d === 5 || d === 6 || d === 0) ? 'Hasta el lunes' : 'Hasta mañana'; }
-            return '';
-        }
-        function decirVoz(texto) {
-            try {
-                if (!texto || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
-                const ss = window.speechSynthesis, u = new SpeechSynthesisUtterance(texto), voces = ss.getVoices ? ss.getVoices() : [];
-                const voz = voces.find(v => /^es[-_]MX/i.test(v.lang)) || voces.find(v => /^es/i.test(v.lang));
-                if (voz) u.voice = voz;
-                u.lang = voz ? voz.lang : 'es-MX'; u.rate = 1; u.volume = 1;
-                if (ss.pending) ss.cancel();
-                ss.speak(u);
-            } catch (e) {}
-        }
-        try { if ('speechSynthesis' in window) { window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener('voiceschanged', () => window.speechSynthesis.getVoices()); } } catch (e) {}
-
         // Texto del QR de la credencial: termina en "SICA<código de 16 caracteres>"
         function datosDeQr(texto) {
             const limpio = String(texto).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -148,7 +129,6 @@
                     const partes = [];
                     if (d.retardo_entrada && d.retardo_entrada.minutos > 0) partes.push('Retardo de entrada: ' + duracion(d.retardo_entrada.minutos));
                     if (d.retardo && d.retardo.minutos > 0) partes.push('Retardo de salida: ' + duracion(d.retardo.minutos));
-                    decirVoz(fraseDeVoz(d.modo));
                     pintarTarjeta(it, true, partes.length > 0,
                         (d.modo === 'Salida' ? '¡Salida' : '¡Entrada') + ' registrada correctamente! ' + al.nombre + ' - ' + al.grado + '° ' + al.grupo + ' (' + al.turno + ') · ' + d.hora +
                         (partes.length ? ' (' + partes.join(' · ') + ')' : ''));

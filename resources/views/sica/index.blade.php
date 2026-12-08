@@ -148,7 +148,6 @@ body.modo-movil #res-cam-orient{font-size:1.1rem;min-height:40px}
 /* En el teléfono el orientador también ve su grupo y la lista de alumnos (cámara arriba, lista abajo) */
 body.modo-movil #bloque-camara-orientador{margin-bottom:1rem !important}
 body.modo-movil #bloque-buscador-orientador .col-md-3,
-body.modo-movil #bloque-buscador-orientador .botones-descarga-reporte,
 body.modo-movil #bloque-tabla-orientador > div:first-child .d-flex.gap-2{display:none !important}
 body.modo-movil #bloque-tabla-orientador th:nth-child(1),body.modo-movil #bloque-tabla-orientador td:nth-child(1),
 body.modo-movil #bloque-tabla-orientador th:nth-child(3),body.modo-movil #bloque-tabla-orientador td:nth-child(3),
@@ -734,15 +733,13 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <option value="mes">Mes</option>
  </select>
  </div>
- <div class="col-12 d-flex justify-content-end gap-2 flex-wrap botones-descarga-reporte">
- <button onclick="descargarReporte('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar Excel</button>
- <button onclick="descargarReporte('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar PDF</button>
- </div>
  </div>
  <div id="bloque-tabla-orientador">
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 cab-centrable">
  <h6 class="fw-bold m-0" id="titulo-tabla-orientador">Turno Matutino</h6>
  <div class="d-flex gap-2 flex-wrap grupo-botones">
+ <button onclick="descargarReporte('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar Excel</button>
+ <button onclick="descargarReporte('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Descargar PDF</button>
  <div class="w-100 small text-muted" id="nota-descarga-busqueda">Si escribes un nombre en el Buscador de Alumno, se descarga solo el historial de ese alumno.</div>
  </div>
  </div>
@@ -770,7 +767,6 @@ input[type=time],input[type=date],input[type=number]{min-width:0}
  <option value="semana">Semana</option>
  <option value="mes">Mes</option>
  </select>
- <input type="date" id="calendario-stats" class="form-control form-control-sm" style="width:auto" title="Fecha a consultar (se toma su mes o su semana)" onchange="renderStats()">
  <button onclick="descargarGraficas('Excel')" class="btn btn-success px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">Excel</button>
  <button onclick="descargarGraficas('PDF')" class="btn btn-danger px-4 py-2 fw-semibold shadow-sm small btn-accion-restringida">PDF</button>
  </div>
@@ -2459,25 +2455,6 @@ function desbloquearAudio() {
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, desbloquearAudio, {passive: true}));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && _audioCtx && _audioCtx.state !== 'running') desbloquearAudio(); });
-/* ---- Voz del lector: "Bienvenido" al registrar la entrada y "Hasta mañana" al registrar la salida.
-   Viernes, sábado y domingo la salida dice "Hasta el lunes". Usa la voz en español del propio navegador o teléfono (no hay archivo de audio). ---- */
-function fraseDeVoz(modo, fecha) {
- if (modo === 'Entrada') return 'Bienvenido';
- if (modo === 'Salida') { const d = (fecha || new Date()).getDay(); return (d === 5 || d === 6 || d === 0) ? 'Hasta el lunes' : 'Hasta mañana'; }
- return '';
-}
-function decirVoz(texto) {
- try {
-  if (!texto || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
-  const ss = window.speechSynthesis, u = new SpeechSynthesisUtterance(texto), voces = ss.getVoices ? ss.getVoices() : [];
-  const voz = voces.find(v => /^es[-_]MX/i.test(v.lang)) || voces.find(v => /^es/i.test(v.lang));
-  if (voz) u.voice = voz;
-  u.lang = voz ? voz.lang : 'es-MX'; u.rate = 1; u.volume = 1;
-  if (ss.pending) ss.cancel();   // si se juntaron varias credenciales, no se forma una fila de avisos atrasados
-  ss.speak(u);
- } catch (e) {}
-}
-try { if ('speechSynthesis' in window) { window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener('voiceschanged', () => window.speechSynthesis.getVoices()); } } catch (e) {}
 /* Tono del lector (pistola USB / teclado): corto y agudo = registrado; dos graves = error. Si el audio aún se estaba despertando, suena en cuanto despierta (antes se perdía). */
 function tonoEscaneo(ok) {
  const tocar = () => {
@@ -3239,7 +3216,6 @@ function nuevaTarjetaResultado(el, txt) {
 function pintarTarjetaResultado(it, r) {
  // Verde = registrado. Rojo = error o, ya con entrada y salida, retardo (los minutos van dentro del mismo mensaje).
  it.removeClass('res-pend res-ok res-ret res-err').addClass(!r.ok ? 'res-err' : (r.retardo ? 'res-ret' : 'res-ok')).text(r.msg);
- if (r.ok && r.modo) decirVoz(fraseDeVoz(r.modo));   // "Bienvenido" / "Hasta mañana" / "Hasta el lunes"
  if (navigator.vibrate) navigator.vibrate(r.ok ? (r.retardo ? [120,70,120] : 150) : [100,60,100]);
 }
 const ultimosQR = new Map();   // credencial -> hora de la última lectura (cada credencial se vigila por separado: A, B, A no se confunden)
@@ -3316,7 +3292,7 @@ function aplicarRegistro(a, modo, sinEntradaOk) {
   minSal = Math.max(0, toMin(r.salida) - lim.fin);
   if (r.entrada) minEnt = Math.max(0, toMin(r.entrada) - lim.retardo);
  }
- return {ok:true, modo: modo, retardo: textoRetardoFinal(minEnt, minSal), msg:detalleRegistro(modo, a, horaAhora(), '') + parRetardoFinal(minEnt, minSal) +
+ return {ok:true, retardo: textoRetardoFinal(minEnt, minSal), msg:detalleRegistro(modo, a, horaAhora(), '') + parRetardoFinal(minEnt, minSal) +
   (navigator.onLine === false ? ' · guardada sin internet, se enviará al reconectar' : '')};
 }
 /*
@@ -3359,7 +3335,7 @@ function registrarDesconocido(curp, modo) {
    // El servidor avisa si ya pasó la tolerancia del grupo (de entrada o de salida)
    // El servidor solo manda retardo cuando es la salida (ya con entrada y salida): retardo_entrada + retardo
    const mEnt = d.retardo_entrada ? Number(d.retardo_entrada.minutos) || 0 : 0, mSal = d.retardo ? Number(d.retardo.minutos) || 0 : 0;
-   return {ok:true, modo: d.modo || modo, retardo: textoRetardoFinal(mEnt, mSal), msg:detalleRegistro(d.modo || modo, al, d.hora || horaAhora(), '') + parRetardoFinal(mEnt, mSal)};
+   return {ok:true, retardo: textoRetardoFinal(mEnt, mSal), msg:detalleRegistro(d.modo || modo, al, d.hora || horaAhora(), '') + parRetardoFinal(mEnt, mSal)};
   }
   if (r.status === 404) return {ok:false, msg:'QR no reconocido: ' + curp};
   if (r.status === 409) return {ok:false, msg:(d && d.mensaje) || 'Ya estaba registrado.'};
@@ -3843,10 +3819,9 @@ function descargarReporte(formato) {
  descargar(nombreArchivo, filas, formato, lineasTitulo);
 }
 /* ============ CONTROL ESCOLAR: ESTADÍSTICAS Y GRÁFICA ============ */
-function refStats() { return $('#calendario-stats').val() || hoy(); }
 function statsGrados(periodo) {
  periodo = periodo || 'hoy';
- const dias = diasDePeriodo(periodo, refStats());
+ const dias = diasDePeriodo(periodo);
  return [1,2,3].map(g => {
  const l = db.alumnos.filter(a => a.grado === g);
  let as = 0, re = 0, rs = 0;
@@ -3860,7 +3835,7 @@ function statsGrados(periodo) {
  (los del vespertino solo aparecen si ya tienen alumnos). */
 function statsPorGrupo(grado, periodo) {
  periodo = periodo || 'hoy';
- const dias = diasDePeriodo(periodo, refStats()), res = [];
+ const dias = diasDePeriodo(periodo), res = [];
  ['Matutino','Vespertino'].forEach(turno => [1,2,3,4].forEach(grupo => {
  const l = db.alumnos.filter(a => a.grado === grado && a.grupo === grupo && a.turno === turno);
  if (!l.length && turno === 'Vespertino') return;
@@ -3874,7 +3849,7 @@ function statsPorGrupo(grado, periodo) {
 }
 function renderStats() {
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
- $('#subtitulo-periodo-stats').text('Estadísticas de asistencia - ' + tituloPeriodo(periodo, refStats()));
+ $('#subtitulo-periodo-stats').text('Estadísticas de asistencia - ' + tituloPeriodo(periodo));
  const s = statsGrados(periodo), sum = k => s.reduce((t, x) => t + x[k], 0), tot = sum('Alumnos');
  $('#st-total').text(tot);
  $('#st-asis').text(sum('Asistencias') + ' (' + (tot ? Math.round(sum('Asistencias')*100/tot) : 0) + '%)');
@@ -3905,7 +3880,7 @@ function dibujarGraficaAsistencias(s) {
  {label:'Retardo entrada', data: s.map(x => x['Retardo entrada']), backgroundColor:'#dc3545'},
  {label:'Retardo salida', data: s.map(x => x['Retardo salida']), backgroundColor:'#a71d2a'}
  ]};
- const titulo = 'Estadísticas de asistencia - ' + tituloPeriodo($('#sel-periodo-stats').val() || 'hoy', refStats());
+ const titulo = 'Estadísticas de asistencia - ' + tituloPeriodo($('#sel-periodo-stats').val() || 'hoy');
  if (!libsOk('Chart')) return;
  if (chartAsistencias) { chartAsistencias.data = data; chartAsistencias.options.plugins.title.text = titulo; chartAsistencias.update(); return; }
  chartAsistencias = new Chart(ctx, { type: 'bar', data: data, options: {
@@ -3978,7 +3953,7 @@ async function descargarGraficas(formato) {
  if (gradoSeleccionado) { if (formato === 'PDF') descargarComparativaGradoPDF(gradoSeleccionado); else await descargarComparativaGradoExcel(gradoSeleccionado); return; }
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
  const s = statsGrados(periodo);
- const tp = tituloPeriodo(periodo, refStats());
+ const tp = tituloPeriodo(periodo);
  if (formato === 'Excel') {
  if (!libsOk('Chart')) return;
  const filas = s.map(x => ({Grado:x.Grado, Alumnos:x.Alumnos, Asistencias:x.Asistencias, '% Asistencias':x['% Asistencias'], 'Retardo entrada':x['Retardo entrada'], '% Retardo entrada':x['% Retardo entrada'], 'Retardo salida':x['Retardo salida'], '% Retardo salida':x['% Retardo salida']}));
@@ -4010,7 +3985,7 @@ function descargarComparativaGradoPDF(grado) {
  if (!libsOk('Chart')) return;
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
  const datos = statsPorGrupo(grado, periodo);
- const tp = tituloPeriodo(periodo, refStats());
+ const tp = tituloPeriodo(periodo);
  if (!libsOk('jspdf')) return;
  const d = new window.jspdf.jsPDF();
  d.setFontSize(14); d.text('Comparativa de asistencia - ' + nomGrado[grado] + ' grado - ' + tp, 14, 15);
@@ -4031,7 +4006,7 @@ function descargarComparativaGradoPDF(grado) {
 async function descargarComparativaGradoExcel(grado) {
  if (!libsOk('Chart')) return;
  const periodo = $('#sel-periodo-stats').val() || 'hoy';
- const tp = tituloPeriodo(periodo, refStats());
+ const tp = tituloPeriodo(periodo);
  const datos = statsPorGrupo(grado, periodo);
  const filas = filasComparativaGrado(grado, datos);
  const imagenes = datos.map(g => imagenDeGrafica(cfgGraficaGrupo(grado, g), 700, 380));
@@ -4827,7 +4802,6 @@ $(function () {
  if (window.SICA_SESION) aplicarPrecarga({estado: window.SICA_ESTADO, claves: window.SICA_CLAVES});   // estado + contraseñas ya vienen en la página
  actualizarCredenciales();
  $('#calendario-orientador').val(hoy());
- $('#calendario-stats').val(hoy());
  if (window.SICA_SESION) restaurarSesion(window.SICA_SESION);   // solo pide datos al servidor si hay sesión (cero errores 401 al abrir)
  // Todos los equipos consultan al servidor (computadoras cada 3 s, teléfonos cada 5 s) para ver los mismos datos;
  // se pausa si la pestaña está oculta para no gastar datos ni servidor
