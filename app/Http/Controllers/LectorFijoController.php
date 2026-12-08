@@ -18,7 +18,7 @@ class LectorFijoController extends Controller
         if ($request->filled('buscar')) {
             $busqueda = $request->buscar;
             $query->whereHas('alumno', function($q) use ($busqueda) {
-                // Se busca siempre en minúsculas para que encuentre el nombre sin importar cómo esté escrito (funciona igual en MySQL y en Render)
+                // Se busca siempre en minúsculas para que encuentre el nombre sin importar cómo esté escrito (funciona igual en MySQL, SQLite y Postgres)
                 $patron = '%' . mb_strtolower($busqueda) . '%';
                 $q->whereRaw('LOWER(matricula) LIKE ?', [$patron])
                   ->orWhereRaw('LOWER(nombre) LIKE ?', [$patron]);

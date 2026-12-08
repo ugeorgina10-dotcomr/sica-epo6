@@ -1,7 +1,7 @@
 # SICA-EPO6
 
 Sistema de Identificacion y Control de Acceso (Laravel 12).
-Se usa en una computadora con XAMPP (MySQL) o publicado en Render (Postgres). Para publicarlo en Render lee `RENDER.md`.
+Se usa en una computadora con XAMPP (MySQL) o en Codespaces (SQLite). Ver `LOCAL.md`.
 
 ## Instalacion en XAMPP (Windows)
 1. Copia esta carpeta a `C:\xampp\htdocs\sica-epo6`.
@@ -25,7 +25,7 @@ o cambió la base de datos). Con `--forzar` repite todo. Si editas `routes/` o `
 Cada escaneo, guardado, borrado, plantilla subida o contraseña desbloqueada sube un contador (`storage/framework/pulso.json`).
 Todos los equipos lo consultan unas 2 veces por segundo en `public/pulso.php` (no arranca Laravel ni usa la base de datos, responde en ~1 ms)
 y en cuanto cambia descargan lo nuevo: los cambios se ven en menos de un segundo. Si `pulso.php` no responde, el sistema vuelve solo a las
-consultas de siempre (cada 1.2 a 3.5 s). La carpeta `storage/framework` debe poder escribirse (ya lo está en XAMPP, Codespaces y Render).
+consultas de siempre (cada 1.2 a 3.5 s). La carpeta `storage/framework` debe poder escribirse (ya lo está en XAMPP y Codespaces).
 
 ## Plantillas de credencial (Word o PDF)
 El diseño de la credencial es un archivo de Word (.docx) o un PDF: `FrenteMatutino.docx`, `FrenteVespertino.docx` y `Reverso.docx`

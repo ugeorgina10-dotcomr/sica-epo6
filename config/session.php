@@ -141,7 +141,7 @@ return [
     | Cookies solo con HTTPS
     |--------------------------------------------------------------------------
     |
-    | Si es true, la cookie solo se envía en conexiones seguras (HTTPS). En Render debe ir en true.
+    | Si es true, la cookie solo se envía en conexiones seguras (HTTPS). Ponlo en true si el sistema se abre solo por https.
     |
     */
 

@@ -17,7 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Si el sistema está detrás de otro servidor (como en Render), confía en él para saber si la conexión es segura (HTTPS)
+        // Si el sistema está detrás de otro servidor (como el link https de Codespaces o un túnel), confía en él para saber si la conexión es segura (HTTPS)
         // y para conocer la IP real de cada persona (se usa para limitar los intentos de inicio de sesión).
         $middleware->trustProxies(at: '*');
 

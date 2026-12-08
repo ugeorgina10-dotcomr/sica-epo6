@@ -1,4 +1,4 @@
-# SICA-EPO6 en modo local (mientras Render está apagado)
+# SICA-EPO6 en modo local
 
 ## En Codespaces (un solo comando)
 1. Abre el repositorio en Codespaces y, en la terminal, escribe:
@@ -12,8 +12,6 @@
 - La pestaña **Puertos** debe mostrar el 8000 como **Público**. El script lo intenta poner solo; si no, clic derecho en el puerto > Visibilidad > Público.
 - Cuentas iniciales: `control.escolar@epo6.edu.mx` / `prepa06` (cámbiala al entrar).
 - La base de datos es un archivo (`database/sica.sqlite`): altas, escaneos, listas y plantillas se guardan ahí y se ven al instante en todos los equipos conectados al mismo link.
-- Los datos que tenías en Render/Neon NO pasan solos: vuelve a subir tus listas una vez.
-  (Si prefieres seguir con la base de Neon, pon `DB_CONNECTION=pgsql` y `DB_URL=...` en `.env` ANTES de ejecutar el script; el script no toca un `.env` que ya exista.)
 
 ## Cosas que conviene saber
 - **Codespaces se apaga solo** tras ~30 min sin actividad en el navegador. Mantén la pestaña de Codespaces abierta, y en GitHub > Settings > Codespaces puedes subir el "idle timeout". Si se apaga, reabre el Codespace y ejecuta otra vez `bash iniciar-local.sh` (el link es el mismo).

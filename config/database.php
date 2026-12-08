@@ -11,7 +11,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Indica cuál de las conexiones de abajo se usa normalmente.
-    | En tu computadora es MySQL; en Render es pgsql (Postgres).
+    | En tu computadora es MySQL (XAMPP); en Codespaces es SQLite.
     |
     */
 

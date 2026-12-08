@@ -540,7 +540,7 @@ class ControlEscolarController extends Controller
     private const K_GRUPOS   = 'sica.grupos.v2';
 
     /**
-     * Borra las marcas guardadas en este servidor. Las demás copias del sistema (por ejemplo la de Render, que comparte base de datos)
+     * Borra las marcas guardadas en este servidor. Las demás copias del sistema que compartan la misma base de datos
      * las renuevan solas en pocos segundos, porque todas estas marcas duran muy poco.
      */
     private function olvidarMarcas(): void
